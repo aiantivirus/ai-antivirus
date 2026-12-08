@@ -1,0 +1,265 @@
+"""Сканер: проверка файла и папок, факты о файле для модели, смягчение шумных правил YARA."""
+import hashlib
+import math
+import os
+import re
+import time
+import winreg
+from pathlib import Path
+
+from aiav.core import autoruns, bases, exclusions, journal, lnk, paths, places, rules, signature
+
+
+# Наборы YARA, которые описывают приёмы (упаковщик, обфускатор, строки утилиты), а не конкретный вредонос:
+# на подписанных программах они дают почти одни ложные тревоги (choco.exe, Octo Browser, установщики MSI).
+NOISY_YARA_RX = re.compile(r"(_auto$|indicator|_tool_|fuscat|packer|packed|_pua_|_susp|generic)", re.I)
+# Правила-признаки, которые узнают безвредную деталь обычных программ, а не инструмент нападения. Список — только по
+# замерам на настоящих машинах: остальные «…_TOOL_…» (Mimikatz, Sliver, Chisel, Rubeus, EternalBlue) на файле без
+# подписи остаются угрозой.
+BENIGN_TOOL_YARA = ("INDICATOR_TOOL_UAC_NSISUAC",)  # плагин UAC установщиков NSIS: ns*.tmp\UAC.dll
+
+
+def _clean_fact(text):
+    """Факт из подписи или пути не должен ломать разметку запроса: без переводов строк и угловых скобок."""
+    return re.sub(r"[\r\n<>]+", " ", str(text)).strip()[:120]
+
+
+def file_facts(path, sig=None, size=None):
+    """Проверенные антивирусом факты о файле (не текст файла): подпись и подписант, расположение, размер."""
+    if sig is None:
+        sig = signature.signature_info(path)
+    if sig["signed"]:
+        how = "встроенная" if sig["kind"] == "file" else "по каталогу Windows"
+        who = f", подписант «{_clean_fact(sig['signer'])}»" if sig["signer"] else ""
+        facts = [f"Цифровая подпись: действительная, {how}{who}"]
+    elif sig["signed"] is False:
+        facts = ["Цифровая подпись: нет"]
+    else:
+        facts = ["Цифровая подпись: проверить не удалось"]
+    facts.append("Расположение: " + places.place_of(path))
+    if size is None:
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = None
+    if size is not None:
+        facts.append(f"Размер: {max(1, size // 1024)} КБ")
+    return facts
+
+
+YARA_STRONG = " (сильное правило)"
+
+
+def microsoft_signed(sig):
+    return bool(sig and sig.get("signed") and (sig.get("kind") == "catalog"
+                                               or str(sig.get("signer", "")).lower().startswith("microsoft ")))
+
+
+def soften_yara(weight, text, sig):
+    """Срабатывание YARA на файле с действительной подписью. Подпись проверяется без отзыва, поэтому украденный и
+    отозванный сертификат тоже «действительный» (рецензия 0.2.7, P1 №3):
+    - сильное правило (score ≥ 75) конкретного семейства остаётся полным, если подписант не Microsoft и не каталог
+      Windows; сильное правило из шумного набора (приём, упаковщик) — не больше 3: подозрение, а не угроза;
+    - слабые правила: шумные весят 1, остальные не больше 3. Хэш-база этого не касается."""
+    rule = text.split("YARA: ", 1)[-1]
+    if not sig or not sig.get("signed"):
+        # Плагин UAC установщиков NSIS получал по правилу-признаку «угрозу» (журналы службы, 12.2026). Без подписи такое
+        # совпадение — подозрение; метка сильного правила снимается, чтобы находку могла разобрать модель.
+        if weight > 3 and any(name in rule.upper() for name in BENIGN_TOOL_YARA):
+            return 3, text.replace(YARA_STRONG, "") + " (правило узнаёт деталь установщика, а не вредоносное семейство)"
+        return weight, text
+    noisy, strong, ms = bool(NOISY_YARA_RX.search(rule.replace(YARA_STRONG, ""))), YARA_STRONG in text, microsoft_signed(sig)
+    if strong and not noisy and not ms:
+        return weight, text
+    cap = 1 if noisy and (ms or not strong) else 3
+    if weight <= cap:
+        return weight, text
+    return cap, text + " (файл подписан, вес снижен)"
+
+
+def entropy(buf):
+    if not buf:
+        return 0.0
+    counts = [0] * 256
+    for b in buf:
+        counts[b] += 1
+    n = len(buf)
+    return -sum(c / n * math.log2(c / n) for c in counts if c)
+
+
+def is_finding(r):
+    """Находка — только подозрительное или угроза; ошибка чтения находкой не является, но и «чисто» не значит."""
+    return r.get("level") in ("suspicious", "threat")
+
+
+def scan_file(path, stop=None):
+    """Возвращает словарь с оценкой: level = clean | suspicious | threat | error (файл не удалось прочитать)."""
+    path = Path(path)
+    res = {"path": str(path), "sha256": "", "score": 0, "level": "clean", "reasons": []}
+
+    def add(weight, text):
+        res["score"] += weight
+        res["reasons"].append(text)
+
+    ext = path.suffix.lower()
+    parts = path.name.lower().rsplit(".", 2)
+    if len(parts) == 3 and "." + parts[1] in rules.DECOY_EXT and ext in rules.RUN_EXT and not lnk.lnk_to_document(path):
+        add(4, "двойное расширение: программа выдаёт себя за документ")
+    if ext not in rules.SCAN_EXT:
+        return _finish(res)
+    try:
+        size = path.stat().st_size
+        h = hashlib.sha256()
+        head = b""
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(1 << 20)
+                if not chunk:
+                    break
+                if not head:
+                    head = chunk
+                h.update(chunk)
+                if stop is not None and stop.is_set():
+                    res.update(level="error", error="проверка остановлена", stopped=True)
+                    return res
+        res["sha256"] = h.hexdigest()
+    except OSError as e:
+        res.update(level="error", error=str(e))
+        return res
+
+    if res["sha256"] in rules.BAD_HASHES:
+        add(10, "известный вредоносный файл: " + rules.BAD_HASHES[res["sha256"]])
+    elif rules.EICAR_MARK in head[:4096]:
+        add(10, "сигнатура тестового файла EICAR")
+    elif bases.BASES["hashes"] and bases.hash_in(bases.BASES["hashes"], res["sha256"]):
+        add(10, "известный вредоносный файл (хэш-база)")
+    sig = None
+    if ext not in rules.SCRIPT_EXT and (head[:2] == b"MZ" or ext == ".msi"):
+        sig = signature.signature_info(path)
+        res["facts"] = file_facts(path, sig, size)
+    if bases.BASES["rules"] is not None and size <= 64 * (1 << 20):
+        for w, t in bases.yara_reasons(bases.BASES["rules"], path):
+            add(*soften_yara(w, t, sig))
+
+    if ext in rules.SCRIPT_EXT:
+        text = head.replace(b"\x00", b"").decode("latin-1", "ignore")
+        for w, t in rules.text_rules(text):
+            add(w, t)
+    elif head[:2] == b"MZ":
+        if sig["signed"] is False and signature.own_build(res["sha256"]):
+            res["facts"] = res.get("facts", []) + ["Собственная сборка AI Antivirus (отпечаток из манифеста установки)"]
+        elif sig["signed"] is False and places.is_ngen(path):
+            res["facts"] = res.get("facts", []) + ["Предкомпилированная сборка .NET (NGen): Windows создаёт их без подписи"]
+        elif sig["signed"] is False:
+            add(1, "нет цифровой подписи")
+            if places.risky_path(path):
+                add(1, "лежит во временной или пользовательской папке")
+            if size > 4096 and entropy(head) > 7.3:
+                add(2, "упакован или зашифрован (высокая энтропия)")
+    return _finish(res)
+
+
+_excluded_logged = set()
+
+
+def _finish(res):
+    """Ставит вердикт. Находка из списка исключений не показывается, но один раз пишется в журнал."""
+    res["level"] = _level(res["score"])
+    if res["level"] != "clean" and exclusions.is_excluded(res["path"], res["sha256"]):
+        mark = (res["path"].lower(), res["sha256"])
+        if mark not in _excluded_logged:
+            _excluded_logged.add(mark)
+            journal.log("excluded", path=res["path"], level=res["level"], sha256=res["sha256"], reasons=res["reasons"])
+        res["excluded_level"] = res["level"]
+        res["level"] = "clean"
+    return res
+
+
+def _level(score):
+    return "threat" if score >= 6 else "suspicious" if score >= 3 else "clean"
+
+
+def iter_files(targets):
+    skip = str(paths.DATA).lower()
+    for t in targets:
+        t = Path(t)
+        if t.is_file():
+            yield t
+        elif t.is_dir():
+            for root, dirs, files in os.walk(t, onerror=lambda e: None):
+                if root.lower().startswith(skip):
+                    dirs[:] = []
+                    continue
+                for name in files:
+                    yield Path(root) / name
+
+
+def quick_targets():
+    home = Path(os.environ.get("USERPROFILE", ""))
+    cand = [home / "Downloads", home / "Desktop", Path(os.environ.get("TEMP", ""))] + autoruns.startup_dirs()
+    return [p for p in cand if p and p.is_dir()]
+
+
+PROFILES_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
+
+
+def service_targets(named=False):
+    """Папки для службы: «Загрузки», рабочий стол, временная папка и автозагрузка каждого пользователя ПК.
+    named=True — все названные папки, включая временно отсутствующие (по ним служба решает, что снять со слежения)."""
+    out = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, PROFILES_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                sid = winreg.EnumKey(k, i)
+                if not sid.startswith("S-1-5-21-"):
+                    continue  # служебные учётные записи
+                with winreg.OpenKey(k, sid) as p:
+                    home = Path(os.path.expandvars(winreg.QueryValueEx(p, "ProfileImagePath")[0]))
+                out += [home / "Downloads", home / "Desktop", home / "AppData" / "Local" / "Temp",
+                        home / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"]
+    except OSError:
+        pass
+    windir = Path(os.environ.get("WINDIR", "C:\\Windows"))
+    out += [windir / "Temp", Path(os.environ.get("PROGRAMDATA", "C:\\ProgramData")) / "Microsoft" / "Windows" /
+            "Start Menu" / "Programs" / "Startup"]
+    # временная папка и «Загрузки», перенесённые пользователем (TEMP=D:\Temp): слежение рекурсивное, поэтому
+    # папку внутри уже охваченной не добавляем
+    known = [os.path.normpath(str(p)).lower().rstrip("\\") + "\\" for p in out]
+    for d in places.moved_hot_dirs():
+        if not any(d.startswith(k) for k in known):
+            out.append(Path(d))
+            known.append(d)
+    return out if named else [p for p in out if os.path.isdir(p)]  # os.path.isdir не падает на папке без доступа
+
+
+def scan_paths(targets, on_progress=None, stop=None):
+    rules.load_bad_hashes()
+    started = time.time()
+    found, total, errors, samples, stopped = [], 0, 0, [], False
+    for f in iter_files(targets):
+        if stop is not None and stop.is_set():
+            stopped = True
+            break
+        r = scan_file(f, stop)
+        if r.get("stopped"):
+            stopped = True
+            break
+        total += 1
+        if r["level"] == "error":
+            errors += 1
+            if len(samples) < 5:
+                samples.append([r["path"], r["error"]])
+            if errors <= 50:
+                journal.log("scan_error", path=r["path"], error=r["error"])
+        elif is_finding(r):
+            found.append(r)
+            journal.log("detect", path=r["path"], level=r["level"], score=r["score"], sha256=r["sha256"],
+                reasons=r["reasons"])
+        if on_progress and (total % 25 == 0 or is_finding(r)):
+            on_progress(total, str(f), r if is_finding(r) else None)
+    summary = {"files": total, "threats": sum(r["level"] == "threat" for r in found),
+               "suspicious": sum(r["level"] == "suspicious" for r in found),
+               "errors": errors, "error_samples": samples, "stopped": stopped,
+               "seconds": round(time.time() - started, 1)}
+    journal.log("scan", targets=[str(t) for t in targets], **summary)
+    return found, summary
