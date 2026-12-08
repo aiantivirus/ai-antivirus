@@ -7,33 +7,39 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<!-- Русский текст — запасной: он стоит в разметке и читается, даже если i18n.js не загрузился. Перевод берётся из i18n.js по data-i18n*. -->
 <div class="app" id="app" inert>
-  <nav class="side" aria-label="Разделы">
+  <nav class="side" aria-label="Разделы" data-i18n-aria-label="nav.aria">
     <div class="brand">
       <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" class="logo-bg"/><path d="M32 11l18 7v15L32 54 14 33V18z" class="logo-fg"/><path d="M23 31l7 8 12-15" class="logo-tick"/></svg>
-      <div><strong>AI Antivirus</strong><span id="ver">загрузка…</span></div>
+      <div><strong>AI Antivirus</strong><span id="ver" data-i18n="common.loading">загрузка…</span></div>
     </div>
     <div class="nav-scroll">
-      <p class="nav-title">Защита</p>
-      <a href="#home" data-page="home">Обзор</a>
-      <a href="#incidents" data-page="incidents">Инциденты</a>
-      <a href="#scan" data-page="scan">Проверка</a>
-      <a href="#watch" data-page="watch">Слежение</a>
-      <a href="#service" data-page="service">Служба</a>
-      <p class="nav-title">Система</p>
-      <a href="#autoruns" data-page="autoruns">Автозагрузка</a>
-      <a href="#procs" data-page="procs">Процессы</a>
-      <a href="#events" data-page="events">События</a>
-      <p class="nav-title">Управление</p>
-      <a href="#quarantine" data-page="quarantine">Карантин <span class="count" id="q-count" hidden></span></a>
-      <a href="#exclusions" data-page="exclusions">Исключения</a>
-      <a href="#bases" data-page="bases">Базы</a>
-      <a href="#log" data-page="log">Журнал</a>
+      <p class="nav-title" data-i18n="nav.protect">Защита</p>
+      <a href="#home" data-page="home" data-i18n="nav.home">Обзор</a>
+      <a href="#incidents" data-page="incidents" data-i18n="nav.incidents">Инциденты</a>
+      <a href="#scan" data-page="scan" data-i18n="nav.scan">Проверка</a>
+      <a href="#watch" data-page="watch" data-i18n="nav.watch">Слежение</a>
+      <a href="#service" data-page="service" data-i18n="nav.service">Служба</a>
+      <p class="nav-title" data-i18n="nav.system">Система</p>
+      <a href="#autoruns" data-page="autoruns" data-i18n="nav.autoruns">Автозагрузка</a>
+      <a href="#procs" data-page="procs" data-i18n="nav.procs">Процессы</a>
+      <a href="#events" data-page="events" data-i18n="nav.events">События</a>
+      <p class="nav-title" data-i18n="nav.manage">Управление</p>
+      <a href="#quarantine" data-page="quarantine"><span data-i18n="nav.quarantine">Карантин</span> <span class="count" id="q-count" hidden></span></a>
+      <a href="#exclusions" data-page="exclusions" data-i18n="nav.exclusions">Исключения</a>
+      <a href="#bases" data-page="bases" data-i18n="nav.bases">Базы</a>
+      <a href="#log" data-page="log" data-i18n="nav.log">Журнал</a>
     </div>
     <div class="side-foot">
-      <p class="guard" id="guard"><span class="dot"></span><span id="guard-text">Проверяю состояние…</span></p>
+      <p class="guard" id="guard"><span class="dot"></span><span id="guard-text" data-i18n="common.checking">Проверяю состояние…</span></p>
       <button type="button" class="btn btn-ghost btn-wide" id="theme-btn">Светлая тема</button>
-      <p class="fine">Защитник Windows не заменяет.</p>
+      <select class="select select-wide" id="lang-select" aria-label="Язык" data-i18n-aria-label="lang.label">
+        <option value="auto" data-i18n="lang.auto">Авто</option>
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
+      </select>
+      <p class="fine" data-i18n="side.fine">Защитник Windows не заменяет.</p>
     </div>
   </nav>
 
@@ -42,60 +48,60 @@
       <div class="hero" id="hero">
         <div class="ring" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 8l20 8v16L32 56 12 32V16z" class="ring-shield"/><path d="M23 31l7 8 12-15" class="ring-tick"/></svg></div>
         <div class="hero-text">
-          <h1 id="hero-title">Проверяю состояние…</h1>
-          <p id="hero-sub">Секунду.</p>
+          <h1 id="hero-title" data-i18n="common.checking">Проверяю состояние…</h1>
+          <p id="hero-sub" data-i18n="home.wait">Секунду.</p>
           <div class="bar">
-            <button type="button" class="btn btn-primary btn-big" data-act="quick">Быстрая проверка</button>
-            <button type="button" class="btn" data-act="scan-folder">Проверить папку…</button>
-            <button type="button" class="btn" data-act="scan-file">Проверить файл…</button>
+            <button type="button" class="btn btn-primary btn-big" data-act="quick" data-i18n="home.quick">Быстрая проверка</button>
+            <button type="button" class="btn" data-act="scan-folder" data-i18n="home.scan_folder">Проверить папку…</button>
+            <button type="button" class="btn" data-act="scan-file" data-i18n="home.scan_file">Проверить файл…</button>
           </div>
         </div>
       </div>
       <div class="tiles">
-        <div class="tile"><p class="tile-name">Слежение за папками</p><p class="tile-value" id="t-watch">—</p>
-          <label class="switch"><input type="checkbox" id="sw-watch-home"><span class="track"></span><span>Следить за новыми файлами</span></label></div>
-        <div class="tile"><p class="tile-name">Служба Windows</p><p class="tile-value" id="t-svc">—</p><p class="tile-note"><span id="t-svc-note"></span> <a href="#service">Открыть</a></p></div>
-        <div class="tile"><p class="tile-name">Базы</p><p class="tile-value" id="t-bases">—</p><p class="tile-note" id="t-bases-note"></p></div>
-        <div class="tile"><p class="tile-name">Карантин</p><p class="tile-value" id="t-quar">—</p><p class="tile-note"><a href="#quarantine">Открыть карантин</a></p></div>
-        <div class="tile"><p class="tile-name">Сегодня</p><p class="tile-value" id="t-today">—</p><p class="tile-note" id="t-today-note"></p></div>
+        <div class="tile"><p class="tile-name" data-i18n="tile.watch">Слежение за папками</p><p class="tile-value" id="t-watch">—</p>
+          <label class="switch"><input type="checkbox" id="sw-watch-home"><span class="track"></span><span data-i18n="sw.watch_new">Следить за новыми файлами</span></label></div>
+        <div class="tile"><p class="tile-name" data-i18n="tile.service">Служба Windows</p><p class="tile-value" id="t-svc">—</p><p class="tile-note"><span id="t-svc-note"></span> <a href="#service" data-i18n="tile.open">Открыть</a></p></div>
+        <div class="tile"><p class="tile-name" data-i18n="tile.bases">Базы</p><p class="tile-value" id="t-bases">—</p><p class="tile-note" id="t-bases-note"></p></div>
+        <div class="tile"><p class="tile-name" data-i18n="tile.quarantine">Карантин</p><p class="tile-value" id="t-quar">—</p><p class="tile-note"><a href="#quarantine" data-i18n="tile.open_quarantine">Открыть карантин</a></p></div>
+        <div class="tile"><p class="tile-name" data-i18n="tile.today">Сегодня</p><p class="tile-value" id="t-today">—</p><p class="tile-note" id="t-today-note"></p></div>
       </div>
-      <h2>Последние находки</h2>
+      <h2 data-i18n="home.recent">Последние находки</h2>
       <div class="list" id="home-list"></div>
       <p class="status" id="home-more"></p>
     </section>
 
     <section class="page" id="page-incidents" hidden>
       <div id="inc-index">
-        <h1>Инциденты</h1>
-        <p class="lead">Каждая находка с её историей: откуда взялся файл, кто его запускал, прописался ли он в автозагрузку и что с ним сейчас.</p>
+        <h1 data-i18n="nav.incidents">Инциденты</h1>
+        <p class="lead" data-i18n="inc.lead">Каждая находка с её историей: откуда взялся файл, кто его запускал, прописался ли он в автозагрузку и что с ним сейчас.</p>
         <div class="bar">
-          <button type="button" class="btn" id="inc-refresh">Обновить</button>
-          <label class="check"><input type="checkbox" id="inc-all"> Показать закрытые</label>
+          <button type="button" class="btn" id="inc-refresh" data-i18n="common.refresh">Обновить</button>
+          <label class="check"><input type="checkbox" id="inc-all"> <span data-i18n="inc.show_closed">Показать закрытые</span></label>
         </div>
         <p class="status" id="inc-status" role="status"></p>
         <div class="list list-gap" id="inc-list"></div>
         <p class="status" id="inc-page"></p>
-        <button class="btn" type="button" id="inc-more" hidden>Показать ещё</button>
+        <button class="btn" type="button" id="inc-more" hidden data-i18n="inc.more">Показать ещё</button>
       </div>
       <div id="inc-detail" hidden>
-        <div class="bar"><button type="button" class="btn" id="inc-back">← К списку</button></div>
+        <div class="bar"><button type="button" class="btn" id="inc-back" data-i18n="inc.back">← К списку</button></div>
         <h1 id="inc-title"></h1>
         <p class="lead lead-lines" id="inc-sub"></p>
         <div class="bar" id="inc-actions"></div>
         <div class="story" id="inc-story" hidden></div>
-        <h2>Хронология</h2>
+        <h2 data-i18n="inc.timeline">Хронология</h2>
         <div class="timeline" id="inc-timeline"></div>
       </div>
     </section>
 
     <section class="page" id="page-scan" hidden>
-      <h1>Проверка</h1>
-      <p class="lead">Файлы не изменяются, пока вы сами не отправите их в карантин.</p>
+      <h1 data-i18n="nav.scan">Проверка</h1>
+      <p class="lead" data-i18n="scan.lead">Файлы не изменяются, пока вы сами не отправите их в карантин.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" data-act="quick">Быстрая проверка</button>
-        <button type="button" class="btn" data-act="scan-folder">Папка…</button>
-        <button type="button" class="btn" data-act="scan-file">Файл…</button>
-        <button type="button" class="btn" id="scan-stop" hidden>Остановить</button>
+        <button type="button" class="btn btn-primary" data-act="quick" data-i18n="home.quick">Быстрая проверка</button>
+        <button type="button" class="btn" data-act="scan-folder" data-i18n="scan.folder">Папка…</button>
+        <button type="button" class="btn" data-act="scan-file" data-i18n="scan.file">Файл…</button>
+        <button type="button" class="btn" id="scan-stop" hidden data-i18n="scan.stop">Остановить</button>
       </div>
       <div class="progress" id="scan-progress" hidden><span></span></div>
       <p class="status" id="scan-status" role="status"></p>
@@ -103,28 +109,28 @@
     </section>
 
     <section class="page" id="page-watch" hidden>
-      <h1>Слежение</h1>
-      <p class="lead">Новый или изменённый исполняемый файл проверяется через 1–2 секунды после появления.</p>
+      <h1 data-i18n="nav.watch">Слежение</h1>
+      <p class="lead" data-i18n="watch.lead">Новый или изменённый исполняемый файл проверяется через 1–2 секунды после появления.</p>
       <p class="status" id="watch-mode"></p>
       <div class="bar">
-        <label class="switch"><input type="checkbox" id="sw-watch"><span class="track"></span><span>Следить за новыми файлами</span></label>
-        <label class="switch"><input type="checkbox" id="sw-auto"><span class="track"></span><span>Запускать при входе в Windows</span></label>
-        <label class="switch"><input type="checkbox" id="sw-triage"><span class="track"></span><span>ИИ сам сортирует подозрительное</span></label>
+        <label class="switch"><input type="checkbox" id="sw-watch"><span class="track"></span><span data-i18n="sw.watch_new">Следить за новыми файлами</span></label>
+        <label class="switch"><input type="checkbox" id="sw-auto"><span class="track"></span><span data-i18n="sw.autostart">Запускать при входе в Windows</span></label>
+        <label class="switch"><input type="checkbox" id="sw-triage"><span class="track"></span><span data-i18n="sw.triage">ИИ сам сортирует подозрительное</span></label>
       </div>
       <p class="status" id="triage-note"></p>
       <p class="status" id="watch-dirs"></p>
-      <h2>Найдено за этот запуск</h2>
+      <h2 data-i18n="watch.found">Найдено за этот запуск</h2>
       <div class="list" id="watch-list"></div>
     </section>
 
     <section class="page" id="page-service" hidden>
-      <h1>Служба</h1>
-      <p class="lead">Служба Windows следит за компьютером без входа в систему и при закрытом окне: новые файлы, запуски программ, скрипты PowerShell и новые записи автозагрузки — в реальном времени. Она только наблюдает и записывает; карантин и удаление остаются за вами.</p>
+      <h1 data-i18n="nav.service">Служба</h1>
+      <p class="lead" data-i18n="svc.lead">Служба Windows следит за компьютером без входа в систему и при закрытом окне: новые файлы, запуски программ, скрипты PowerShell и новые записи автозагрузки — в реальном времени. Она только наблюдает и записывает; карантин и удаление остаются за вами.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="sv-install">Установить службу…</button>
-        <button type="button" class="btn btn-danger" id="sv-remove" hidden>Удалить службу…</button>
-        <button type="button" class="btn" id="sv-pick">Выбрать сборку…</button>
-        <button type="button" class="btn" id="sv-refresh">Обновить</button>
+        <button type="button" class="btn btn-primary" id="sv-install" data-i18n="svc.install">Установить службу…</button>
+        <button type="button" class="btn btn-danger" id="sv-remove" hidden data-i18n="svc.remove">Удалить службу…</button>
+        <button type="button" class="btn" id="sv-pick" data-i18n="svc.pick">Выбрать сборку…</button>
+        <button type="button" class="btn" id="sv-refresh" data-i18n="common.refresh">Обновить</button>
       </div>
       <p class="status" id="sv-result" role="status" hidden></p>
       <p class="status" id="sv-status" role="status"></p>
@@ -132,65 +138,65 @@
     </section>
 
     <section class="page" id="page-autoruns" hidden>
-      <h1>Автозагрузка</h1>
-      <p class="lead">Сравнивает реестр, папки автозагрузки и задачи Планировщика с принятым эталоном.</p>
+      <h1 data-i18n="nav.autoruns">Автозагрузка</h1>
+      <p class="lead" data-i18n="ar.lead">Сравнивает реестр, папки автозагрузки и задачи Планировщика с принятым эталоном.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="ar-check">Проверить сейчас</button>
-        <button type="button" class="btn" id="ar-accept">Принять как эталон</button>
-        <label class="check"><input type="checkbox" id="ar-all"> Показать все записи</label>
+        <button type="button" class="btn btn-primary" id="ar-check" data-i18n="ar.check">Проверить сейчас</button>
+        <button type="button" class="btn" id="ar-accept" data-i18n="ar.accept">Принять как эталон</button>
+        <label class="check"><input type="checkbox" id="ar-all"> <span data-i18n="ar.show_all">Показать все записи</span></label>
       </div>
       <p class="status" id="ar-status" role="status"></p>
       <div class="list" id="ar-list"></div>
-      <h2 id="ar-off-title" hidden>Убранные записи</h2>
+      <h2 id="ar-off-title" hidden data-i18n="ar.removed">Убранные записи</h2>
       <div class="list" id="ar-off" hidden></div>
     </section>
 
     <section class="page" id="page-procs" hidden>
-      <h1>Процессы</h1>
-      <p class="lead">Запущенные программы: подпись, папка запуска, командная строка и сетевые соединения.</p>
+      <h1 data-i18n="nav.procs">Процессы</h1>
+      <p class="lead" data-i18n="pr.lead">Запущенные программы: подпись, папка запуска, командная строка и сетевые соединения.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="pr-check">Обновить список</button>
-        <label class="check"><input type="checkbox" id="pr-all"> Показать все процессы</label>
+        <button type="button" class="btn btn-primary" id="pr-check" data-i18n="pr.refresh">Обновить список</button>
+        <label class="check"><input type="checkbox" id="pr-all"> <span data-i18n="pr.show_all">Показать все процессы</span></label>
       </div>
       <p class="status" id="pr-status" role="status"></p>
       <div class="list" id="pr-list"></div>
     </section>
 
     <section class="page" id="page-events" hidden>
-      <h1>События</h1>
-      <p class="lead">Подозрительные скрипты PowerShell и запуски программ из журналов Windows — так видны атаки, которые не оставляют файлов.</p>
+      <h1 data-i18n="nav.events">События</h1>
+      <p class="lead" data-i18n="ev.lead">Подозрительные скрипты PowerShell и запуски программ из журналов Windows — так видны атаки, которые не оставляют файлов.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="ev-check">Проверить за сутки</button>
-        <button type="button" class="btn" id="ev-enable">Включить полную запись…</button>
+        <button type="button" class="btn btn-primary" id="ev-check" data-i18n="ev.check">Проверить за сутки</button>
+        <button type="button" class="btn" id="ev-enable" data-i18n="ev.enable">Включить полную запись…</button>
       </div>
       <p class="status" id="ev-status" role="status"></p>
       <div class="list" id="ev-list"></div>
     </section>
 
     <section class="page" id="page-quarantine" hidden>
-      <h1>Карантин</h1>
-      <p class="lead">Файлы здесь обезврежены и не могут запуститься. Удаление навсегда — только по вашему подтверждению.</p>
+      <h1 data-i18n="nav.quarantine">Карантин</h1>
+      <p class="lead" data-i18n="q.lead">Файлы здесь обезврежены и не могут запуститься. Удаление навсегда — только по вашему подтверждению.</p>
       <div class="list" id="q-list"></div>
     </section>
 
     <section class="page" id="page-exclusions" hidden>
-      <h1>Исключения</h1>
-      <p class="lead">О файлах и папках из этого списка программа не предупреждает, но каждую такую находку пишет в журнал.</p>
+      <h1 data-i18n="nav.exclusions">Исключения</h1>
+      <p class="lead" data-i18n="ex.lead">О файлах и папках из этого списка программа не предупреждает, но каждую такую находку пишет в журнал.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="ex-dir">Добавить папку…</button>
-        <button type="button" class="btn" id="ex-file">Добавить файл…</button>
-        <button type="button" class="btn" id="ex-sync" hidden>Передать службе…</button>
+        <button type="button" class="btn btn-primary" id="ex-dir" data-i18n="ex.add_dir">Добавить папку…</button>
+        <button type="button" class="btn" id="ex-file" data-i18n="ex.add_file">Добавить файл…</button>
+        <button type="button" class="btn" id="ex-sync" hidden data-i18n="ex.sync">Передать службе…</button>
       </div>
       <p class="status" id="ex-status" role="status"></p>
       <div class="list" id="ex-list"></div>
     </section>
 
     <section class="page" id="page-bases" hidden>
-      <h1>Базы</h1>
-      <p class="lead">Правила YARA и хэши известных вредоносных файлов. Обновляются сами раз в сутки.</p>
+      <h1 data-i18n="nav.bases">Базы</h1>
+      <p class="lead" data-i18n="bs.lead">Правила YARA и хэши известных вредоносных файлов. Обновляются сами раз в сутки.</p>
       <div class="bar">
-        <button type="button" class="btn btn-primary" id="bs-update">Обновить базы</button>
-        <button type="button" class="btn" id="bs-full">Скачать полную базу хэшей (долго)</button>
+        <button type="button" class="btn btn-primary" id="bs-update" data-i18n="bs.update">Обновить базы</button>
+        <button type="button" class="btn" id="bs-full" data-i18n="bs.full">Скачать полную базу хэшей (долго)</button>
       </div>
       <p class="status" id="bs-status" role="status"></p>
       <div class="load" id="bs-progress" hidden>
@@ -201,9 +207,9 @@
     </section>
 
     <section class="page" id="page-log" hidden>
-      <h1>Журнал</h1>
-      <p class="lead">Всё, что программа нашла и сделала. Последние записи сверху.</p>
-      <div class="bar"><button type="button" class="btn" id="log-refresh">Обновить</button></div>
+      <h1 data-i18n="nav.log">Журнал</h1>
+      <p class="lead" data-i18n="log.lead">Всё, что программа нашла и сделала. Последние записи сверху.</p>
+      <div class="bar"><button type="button" class="btn" id="log-refresh" data-i18n="common.refresh">Обновить</button></div>
       <div class="log" id="log-list"></div>
     </section>
   </main>
@@ -212,11 +218,11 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <div class="boot" id="boot" role="status" aria-live="polite">
-  <p class="boot-title" id="boot-title">Подключение к ядру программы…</p>
-  <p class="boot-text" id="boot-text">Действия станут доступны, когда окно свяжется с ядром.</p>
-  <button class="btn" id="boot-retry" type="button" hidden>Повторить подключение</button>
+  <p class="boot-title" id="boot-title" data-i18n="boot.connecting.title">Подключение к ядру программы…</p>
+  <p class="boot-text" id="boot-text" data-i18n="boot.connecting.text">Действия станут доступны, когда окно свяжется с ядром.</p>
+  <button class="btn" id="boot-retry" type="button" hidden data-i18n="boot.retry">Повторить подключение</button>
 </div>
-<p class="demo-banner" id="demo-banner" role="note" hidden>Демо на выдуманных данных: ядро программы не подключено, действия только имитируются.</p>
+<p class="demo-banner" id="demo-banner" role="note" hidden data-i18n="boot.demo_banner">Демо на выдуманных данных: ядро программы не подключено, действия только имитируются.</p>
 
 <dialog id="dlg" aria-labelledby="dlg-title">
   <h2 id="dlg-title"></h2>
@@ -224,6 +230,7 @@
   <div class="bar bar-end" id="dlg-actions"></div>
 </dialog>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

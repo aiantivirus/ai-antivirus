@@ -10,9 +10,12 @@
     { level: "threat", path: "C:\\Users\\demo\\Downloads\\invoice_2026.pdf.exe", sha256: "ab".repeat(32), reasons: ["двойное расширение: программа выдаёт себя за документ", "упакован или зашифрован (высокая энтропия)"] },
     { level: "suspicious", path: "C:\\Users\\demo\\AppData\\Local\\Temp\\очень-длинное-имя-файла-обновления-драйвера-видеокарты-от-неизвестного-издателя-v2.1.0.ps1", sha256: "cd".repeat(32), reasons: ["загрузка из сети", "выполнение загруженного кода"] },
   ];
+  /* язык демо: выбор хранится в браузере; «авто» — по языку браузера (русский, белорусский, украинский, казахский — русский) */
+  const langOf = (setting) => setting === "ru" || setting === "en" ? setting : /^(ru|be|uk|kk)/i.test(navigator.language || "") ? "ru" : "en";
+  const langSetting = () => localStorage.getItem("aiav-lang") || "auto";
   const ex = () => ({ paths: st.paths.slice(), hashes: st.hashes.slice(), service: st.service, missing: 0 });
   window.mockApi = {
-    overview: () => wait(150, { version: "0.2.1 beta · демо", watch: st.watch, service: st.service, service_state: st.service ? "running" : "missing", service_sensors: st.service ? [5, 5] : [0, 0], service_outdated: false, triage: st.triage !== false, triage_can: true, quiet_today: 2, autostart: st.autostart, theme: st.theme, rules: 5081, hashes: 1506,
+    overview: () => wait(150, { version: "0.2.1 beta · демо", watch: st.watch, service: st.service, service_state: st.service ? "running" : "missing", service_sensors: st.service ? [5, 5] : [0, 0], service_outdated: false, triage: st.triage !== false, triage_can: true, quiet_today: 2, autostart: st.autostart, theme: st.theme, lang: langOf(langSetting()), lang_setting: langSetting(), rules: 5081, hashes: 1506,
       bases_date: "03.12.2026", quarantine: st.quarantine.length, today: 2, last_scan: { time: "03.12 06:10", files: 1843, threats: 1, suspicious: 1 },
       recent: findings, watch_dirs: ["C:\\Users\\demo\\Downloads", "C:\\Users\\demo\\Desktop", "C:\\Users\\demo\\AppData\\Local\\Temp"] }),
     scan: () => { let n = 0; const t = setInterval(() => { n += 240; queue.push({ type: "scan_progress", files: n, path: "C:\\Users\\demo\\Downloads\\file" + n + ".exe" });
@@ -84,6 +87,8 @@
     service_setup: (a) => { st.service = a !== "remove"; return wait(1500, { started: true, ok: true, lines: st.service
       ? ["Программа службы скопирована в C:\\Program Files\\AI Antivirus.", "Служба «AI Antivirus» зарегистрирована: запускается вместе с Windows, после сбоя перезапускается.", "Служба запущена."]
       : ["Служба «AI Antivirus» удалена из Windows."] }); },
+    get_lang: () => wait(10, langOf(langSetting())),
+    set_lang: (v) => { localStorage.setItem("aiav-lang", v); return wait(10, { lang: langOf(v), lang_setting: v }); },
     set_theme: (t) => { st.theme = t; localStorage.setItem("aiav-theme", t); return wait(10, {}); },
   };
 })();

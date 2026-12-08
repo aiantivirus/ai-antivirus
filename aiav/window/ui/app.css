@@ -146,6 +146,10 @@ main { overflow-y: auto; padding: var(--s-6); outline: none; }
 .btn-danger::after { box-shadow: 0 0 0 1px var(--danger), 0 0 16px 1px var(--danger-glow); }
 .btn-ghost { background: transparent; color: var(--side-text); border-color: var(--side-line); }
 .btn-wide { width: 100%; }
+.select { font: inherit; color: var(--side-text); background: transparent; border: 1px solid var(--side-line); border-radius: var(--r-m); padding: 8px var(--s-3); cursor: pointer; }
+.select option { color: var(--text); background: var(--surface); }
+.select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.select-wide { width: 100%; }
 .btn-big { font-size: var(--f-l); padding: var(--s-3) var(--s-5); }
 .btn-small { padding: 5px var(--s-3); font-size: var(--f-s); }
 
