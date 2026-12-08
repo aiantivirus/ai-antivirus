@@ -311,6 +311,7 @@ class Api:
             "window_outdated": bool(self._svc and window_older(self._svc["version"])),
             "autostart": startup.autostart_get(),
             "theme": settings.load_settings().get("theme", "dark"), "rules": bases.BASES["rule_count"],
+            "lang": self.get_lang(), "lang_setting": settings.lang_setting(),
             "hashes": len(bases.BASES["hashes"]) // 32,
             "bases_date": time.strftime("%d.%m.%Y", time.localtime(max(x.stat().st_mtime for x in rules))) if rules else "нет",
             "quarantine": len(quarantine.quarantine_list()), "today": len(detects), "last_scan": last_scan,
@@ -326,6 +327,16 @@ class Api:
     def set_theme(self, theme):
         settings.save_settings(theme="light" if theme == "light" else "dark")
         return {}
+
+    _lang_forced = None  # проверки окна (--clicktest, --uitest) идут по-русски: они сверяют русские тексты страницы
+
+    def get_lang(self):
+        """Язык страницы и ответов модели: "ru" или "en"."""
+        return self._lang_forced or settings.ui_language()
+
+    def set_lang(self, value):
+        settings.save_settings(lang=value if value in settings.LANG_SETTINGS else "auto")
+        return {"lang": self.get_lang(), "lang_setting": settings.lang_setting()}
 
     def poll(self):
         out = []
@@ -627,7 +638,8 @@ class Api:
         try:
             return ai.ai_explain({"kind": "инцидент: хронология событий вокруг объекта", "path": item["path"],
                                     "reasons": item.get("reasons") or [], "level": item.get("level"),
-                                    "text": incidents.timeline_text(nodes)}, system=incidents.AI_STORY_SYSTEM)
+                                    "text": incidents.timeline_text(nodes)}, system=incidents.AI_STORY_SYSTEM,
+                                   lang=self.get_lang())
         except Exception as e:
             return {"error": str(e)}
 
@@ -760,7 +772,7 @@ class Api:
 
     def explain(self, finding):
         try:
-            return ai.ai_explain(finding)
+            return ai.ai_explain(finding, lang=self.get_lang())
         except Exception as e:
             return {"error": str(e)}
 
@@ -1059,6 +1071,7 @@ def run(start_watch=False, selfcheck=False, clicktest=False):
         min_size=(980, 640), hidden=hidden, background_color="#0a1224" if theme == "dark" else "#f2f5fb")
     api._window = window
     api._quiet = selfcheck or clicktest
+    api._lang_forced = "ru" if (selfcheck or clicktest) else None  # язык настроек в этих режимах не действует
     api._visible = not hidden
 
     def show(*_):

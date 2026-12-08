@@ -90,8 +90,16 @@ def script_text(raw, ext=""):
     return raw.replace(b"\x00", b"").decode("latin-1", "ignore")
 
 
-def ai_prompt(finding):
-    """Выжимка для модели: метаданные и не больше 4000 знаков текста. Файл целиком не отправляется."""
+AI_LANG_NOTES = {
+    # Только поле explain: ключи JSON и слова verdict/action разбирает ai_parse и они остаются русскими как есть.
+    "en": "Язык ответа: английский. Поле explain напиши по-английски простыми словами. Ключи JSON и значения "
+          "полей verdict и action оставь точно такими, как указано выше (по-русски).\n",
+}
+
+
+def ai_prompt(finding, lang="ru"):
+    """Выжимка для модели: метаданные и не больше 4000 знаков текста. Файл целиком не отправляется.
+    lang — язык поля explain в ответе: "ru" (как раньше, текст запроса не меняется) или "en"."""
     lines = ["Тип: " + finding.get("kind", "файл"), "Где: " + finding.get("path", ""),
              "Сработавшие правила: " + ("; ".join(finding.get("reasons", [])) or "нет")]
     if finding.get("sha256"):
@@ -116,9 +124,9 @@ def ai_prompt(finding):
                 facts = scan.file_facts(p)
         except (OSError, ValueError):
             facts = None
-    head = ""
+    head = AI_LANG_NOTES.get(lang, "")
     if facts:  # проверено самой программой, поэтому вне <data>; каждый факт очищен от разметки
-        head = "Проверено антивирусом (это не текст файла):\n" + "\n".join("- " + scan._clean_fact(f) for f in facts) + "\n"
+        head += "Проверено антивирусом (это не текст файла):\n" + "\n".join("- " + scan._clean_fact(f) for f in facts) + "\n"
     return head + "<data>\n" + body + "\n</data>"
 
 
@@ -306,7 +314,7 @@ class SendRevoked(Exception):
     """Согласие на отправку отозвано до начала запроса: находка в сеть не ушла."""
 
 
-def ai_explain(finding, ask=None, system=None, auto=False, gate=None):
+def ai_explain(finding, ask=None, system=None, auto=False, gate=None, lang="ru"):
     """Разбор одной находки. Кэш по хэшу, дневной лимит. Вердикт правил модель понизить не может.
 
     auto — разбор без нажатия человека (сортировка новых находок): только модель по адресу из настроек, без
@@ -315,7 +323,7 @@ def ai_explain(finding, ask=None, system=None, auto=False, gate=None):
     cfg = ai_config()
     cfg["system"] = system
     cfg["before_send"] = gate
-    prompt = ai_prompt(finding)
+    prompt = ai_prompt(finding, lang)  # язык входит в запрос, а значит и в ключ кэша: ответы на разных языках не смешиваются
     key = hashlib.sha256(((system or "") + prompt).encode("utf-8")).hexdigest()
     cache = _ai_cache()
     if key in cache:  # FR-23: политика действующего уровня правил применяется и к ответу из кэша
