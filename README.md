@@ -6,7 +6,7 @@ does not replace it.
 
 Status: **beta 0.2.17**. Interface language: Russian (English is in progress). Releases are not code-signed yet.
 
-[Русский](#русский) · [Site](https://aiantivirus.github.io)
+[Русский](#русский) · [Site](https://aiantivirus.pages.dev)
 
 ## Principles
 
