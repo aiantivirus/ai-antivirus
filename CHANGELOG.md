@@ -4,6 +4,7 @@
 
 - Build from an elevated process (CI runner, administrator console): the build folder is now also owned by the
   builder when it is closed, so the install-time folder-rights check passes without being relaxed.
+- Signed program updates (client side, not yet wired to the page): release record verified with an ECDSA P-256 key through Windows CNG, bundle download with mirrors, hash and manifest checks, closed folder; installing still goes through the usual button, UAC and downgrade protection. Disabled until a release key is set in `aiav/core/release_key.py`. See `docs/UPDATES.md`.
 
 ## 0.2.17 beta — first public source release
 

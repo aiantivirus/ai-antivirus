@@ -962,6 +962,47 @@ class Api:
             out.append({"time": r.get("time", ""), "event": r.get("event", ""), "rest": json.dumps(rest, ensure_ascii=False)[:600]})
         return {"lines": out}
 
+    # ---- обновление программы (docs/UPDATES.md); страница подключается отдельно
+
+    def update_info(self):
+        """Состояние обновления. Сервер спрашивается не чаще раза в сутки (update.check).
+        {state: "disabled"|"none"|"available"|"error", version, notes: {ru, en}, error, current,
+         ready: bool (комплект версии скачан и проверен),
+         download: {stage: "idle"|"downloading"|"verifying"|"ready"|"error", done, total, error}}"""
+        from aiav.window import update
+        info = update.check()
+        got = update.progress()
+        info["current"] = VERSION
+        info["ready"] = bool(info["version"] and info["state"] == "available"
+                             and update.ready_source(version=info["version"], full=False))
+        info["download"] = {k: got[k] for k in ("stage", "done", "total", "error")}
+        return info
+
+    def update_download(self):
+        """Запускает скачивание в фоновом потоке; ход — в update_info()["download"]. {started: bool, error}."""
+        from aiav.window import update
+        info = update.check()
+        if info["state"] != "available":
+            return {"started": False, "error": info["error"] or "Нового выпуска нет."}
+        manifest = update.cached_manifest()
+        if not manifest or manifest["version"] != info["version"]:
+            return {"started": False, "error": "Запись о выпуске недоступна — повторите проверку позже."}
+        started = update.start_download(manifest)
+        journal.log("update_download", version=manifest["version"], started=started)
+        return {"started": started, "error": "" if started else "Скачивание уже идёт."}
+
+    def update_install(self):
+        """Ставит скачанный и проверенный комплект обычным путём service_setup("install"): человек нажимает кнопку,
+        Windows спрашивает подтверждение (UAC), установщик сверяет манифест и не даёт понизить версию.
+        Те же поля, что у service_setup: {started, ok, lines} или {started: False, error}."""
+        from aiav.window import update
+        src = update.ready_source()
+        if not src:
+            return {"started": False, "error": "Скачанного и проверенного комплекта нет — сначала скачайте обновление."}
+        _source["picked"] = src
+        journal.log("update_install", source=src)
+        return self.service_setup("install")
+
 
 def background(api):
     """Фоновые дела: автообновление баз раз в сутки и проверка свежих событий раз в 5 минут."""

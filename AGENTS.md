@@ -65,6 +65,7 @@ aiav/
     ai.py              ИИ-разбор: выжимка, провайдеры, сортировка, политика
     svcclient.py       клиент канала службы и общие имена из реестра
     acl.py  labmarks.py   права папок; метки учебных объектов проверок
+    sigverify.py  release_key.py  cloud.py   подпись выпусков (CNG), открытый ключ, запись о выпуске (docs/UPDATES.md)
   service/           СЛУЖБА (LocalSystem) и всё, что работает с правами администратора
     svc_main.py        ключи --service, --install, --remove, --control, --debug
     svc_core.py        ядро службы: датчики и именованный канал
@@ -75,10 +76,11 @@ aiav/
     webui.py           мост WebView: класс Api, трей, связь со службой
     ui/                страница: index.html, app.js, app.css, mock.js
     startup.py         автозапуск, копия в Program Files, один экземпляр
+    update.py          обновление программы: проверка раз в сутки, скачивание и проверка комплекта
   checks/            проверки внутри сборки: selftest.py (--selftest), clicktest.py (--clicktest)
-tools/               запускаются из исходников: svc_check.py, ai_bench.py, bench_real.py, noise_report.py, wide_scan.py
+tools/               запускаются из исходников: release_sign.py (подпись выпусков), svc_check.py, ai_bench.py, bench_real.py, noise_report.py, wide_scan.py
 tests/               unittest; test_layout.py сторожит границы слоёв
-docs/                ARCHITECTURE, BACKLOG, PRODUCT, VISION
+docs/                ARCHITECTURE, BACKLOG, PRODUCT, UPDATES, VISION
 ```
 
 ## 4. Слои
