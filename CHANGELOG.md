@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Build from an elevated process (CI runner, administrator console): the build folder is now also owned by the
+  builder when it is closed, so the install-time folder-rights check passes without being relaxed.
+
 ## 0.2.17 beta — first public source release
 
 The project was developed privately through 0.2.16; this is the first version published as open source (GPL-3.0).

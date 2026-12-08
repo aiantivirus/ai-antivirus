@@ -312,13 +312,28 @@ class BundleTests(unittest.TestCase):
         from aiav.core import acl
         self.assertIn("открыта", svcsetup.source_closed(self.svc))  # во временной папке права наследуются
         self.assertEqual(acl.lock_dir(self.dist, acl.current_sid()), 0)
-        if acl.owner(self.dist) == acl.current_sid():
-            self.assertEqual(svcsetup.source_closed(self.svc), "")
-        else:
-            # Процесс с правами администратора (раннер GitHub, повышенная консоль): владелец новой папки — группа
-            # «Администраторы», а права bundle.py выдаёт учётной записи сборщика. Проверка считает её посторонней и
-            # отказывает. Отказ безопасен, но сборку из повышенной консоли поставить нельзя — docs/BACKLOG.md, B14.
-            self.assertIn("открыта", svcsetup.source_closed(self.svc))
+        self.assertEqual(svcsetup.source_closed(self.svc), "")
+
+    def test_take_owner_sets_owner_when_different(self):
+        from aiav.core import acl
+        me = acl.current_sid()
+        with patch.object(acl, "owner", return_value=acl.ADMINS),                 patch("win32security.SetNamedSecurityInfo") as setter:
+            acl.take_owner(self.dist, me)
+        setter.assert_called_once()
+        self.assertEqual(setter.call_args.args[2], 0x1)  # OWNER_SECURITY_INFORMATION
+
+    def test_take_owner_skips_when_already_owner(self):
+        from aiav.core import acl
+        me = acl.current_sid()
+        with patch.object(acl, "owner", return_value=me), patch("win32security.SetNamedSecurityInfo") as setter:
+            acl.take_owner(self.dist, me)
+        setter.assert_not_called()
+
+    def test_take_owner_swallows_failure(self):
+        from aiav.core import acl
+        me = acl.current_sid()
+        with patch.object(acl, "owner", return_value=acl.ADMINS),                 patch("win32security.SetNamedSecurityInfo", side_effect=OSError("denied")):
+            acl.take_owner(self.dist, me)  # не поднимает
 
     def test_installed_bundle_is_recorded(self):
         (self.root / "data" / "private").mkdir(parents=True)

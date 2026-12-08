@@ -75,6 +75,25 @@ def _descriptor(me):
         OWNER_SDDL.format(me=me), win32security.SDDL_REVISION_1)
 
 
+def take_owner(path, me):
+    """Делает me владельцем папки, если владелец другой. Ошибку не поднимает: тогда всё остаётся как есть, а проверка
+    (owner_only, source_closed) сама откажет.
+
+    Зачем: процесс с правами администратора (раннер GitHub, повышенная консоль) создаёт новые папки с владельцем
+    «Администраторы», а права выдаются учётной записи сборщика (me). svcsetup.source_closed берёт владельца папки
+    за «своего» и видит в правах сборщика постороннего. Проверки не ослаблены: владельцем становится тот, кому
+    папка и закрыта. Менять владельца на себя администратору можно (WRITE_OWNER даёт и выданный me полный доступ)."""
+    try:
+        if owner(path) == me:
+            return
+        import win32security
+        win32security.SetNamedSecurityInfo(
+            str(path), win32security.SE_FILE_OBJECT, win32security.OWNER_SECURITY_INFORMATION,
+            win32security.ConvertStringSidToSid(me), None, None, None)
+    except Exception:
+        pass
+
+
 def make_private_dir(path, me):
     """Создаёт папку сразу закрытой: между созданием и защитой нет промежутка."""
     import pywintypes
@@ -82,6 +101,7 @@ def make_private_dir(path, me):
     sa = pywintypes.SECURITY_ATTRIBUTES()
     sa.SECURITY_DESCRIPTOR = _descriptor(me)
     win32file.CreateDirectory(str(path), sa)
+    take_owner(path, me)
 
 
 def lock_dir(path, me):
@@ -95,6 +115,7 @@ def lock_dir(path, me):
         str(path), win32security.SE_FILE_OBJECT,
         win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
         None, None, dacl, None)
+    take_owner(path, me)
     if not any(Path(path).iterdir()):
         return 0
     run = subprocess.run(["icacls", str(Path(path) / "*"), "/reset", "/T", "/C", "/Q"],
