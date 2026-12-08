@@ -2,6 +2,12 @@ name: build
 
 # Builds the bundle (window + service + manifest) and the one-file installer on a clean Windows runner.
 # Pushes to main and manual runs only produce artifacts; a tag v* also publishes a GitHub Release.
+#
+# Code signing (CODE_SIGNING_POLICY.md) runs only for tags v* and only once the repository variable
+# SIGNPATH_ORGANIZATION_ID and the secret SIGNPATH_API_TOKEN exist (after SignPath Foundation accepts the project).
+# Until then the steps below are skipped and the release is published unsigned, as before. Two signing requests,
+# each approved by hand in SignPath: first the two program exes (the installer must carry signed programs and the
+# bundle manifest must list the signed hashes), then the installer itself. Configurations: .signpath/.
 
 on:
   push:
@@ -12,9 +18,19 @@ on:
 permissions:
   contents: read
 
+env:
+  SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+  SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG || 'ai-antivirus' }}
+  SIGNPATH_POLICY: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read  # the SignPath action reads this job's details and downloads the uploaded artifact
+    outputs:
+      signed: ${{ env.SIGN }}
     steps:
       - uses: actions/checkout@v5
 
@@ -29,9 +45,12 @@ jobs:
           $v = & "${{ steps.py.outputs.python-path }}" -c "from aiav.version import VERSION; print(VERSION)"
           if ($LASTEXITCODE -ne 0 -or -not $v) { throw "cannot read aiav/version.py" }
           $file = ($v.Trim() -replace '\s+', '-')
+          $nums = @([regex]::Matches($v, '\d+') | Select-Object -First 4 | ForEach-Object { $_.Value })
+          while ($nums.Count -lt 4) { $nums += '0' }
           "VERSION=$($v.Trim())" >> $env:GITHUB_ENV
           "VERSION_FILE=$file" >> $env:GITHUB_ENV
-          "Version: $v (file name part: $file)"
+          "VERSION_NUM=$($nums -join '.')" >> $env:GITHUB_ENV
+          "Version: $v (file name part: $file, numeric: $($nums -join '.')); signing: $env:SIGN"
 
       - name: Build (build.ps1)
         shell: pwsh
@@ -57,6 +76,60 @@ jobs:
           "::group::dist"
           if (Test-Path dist) { Get-ChildItem dist -Recurse -Depth 1 | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200 }
           "::endgroup::"
+
+      - name: Check version resources
+        shell: pwsh
+        run: |
+          # SignPath signs only files whose product name and version match (.signpath/artifact-configurations)
+          foreach ($f in 'dist\AIAntivirus.exe', 'dist\AIAntivirusService\AIAntivirusService.exe') {
+            $i = (Get-Item $f).VersionInfo
+            "$f : ProductName='$($i.ProductName)' ProductVersion='$($i.ProductVersion)' FileVersion='$($i.FileVersion)'"
+            if ($i.ProductName -ne 'AI Antivirus' -or $i.ProductVersion -ne $env:VERSION) { throw "$f has no proper version resource" }
+          }
+
+      # ---- code signing, part 1: the two program exes (skipped until SignPath is set up, see the header)
+      - name: Upload unsigned programs
+        if: env.SIGN == 'true'
+        id: unsigned-programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-programs
+          path: |
+            dist/AIAntivirus.exe
+            dist/AIAntivirusService/AIAntivirusService.exe
+          if-no-files-found: error
+
+      - name: Sign programs (SignPath, approved by hand)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.unsigned-programs.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400  # the approver has up to 4 hours
+          output-artifact-directory: signed-programs
+
+      - name: Put signed programs into dist and rewrite the bundle manifest
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed-programs\AIAntivirus.exe dist\AIAntivirus.exe -Force
+          Copy-Item signed-programs\AIAntivirusService\AIAntivirusService.exe dist\AIAntivirusService\AIAntivirusService.exe -Force
+          foreach ($f in 'dist\AIAntivirus.exe', 'dist\AIAntivirusService\AIAntivirusService.exe') {
+            $s = Get-AuthenticodeSignature $f
+            "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+          # The manifest holds SHA-256 of every file; the signed exes have new sums. Same step as at the end of build.ps1.
+          $py = Join-Path $env:RUNNER_TEMP 'aiav-build\venv\Scripts\python.exe'
+          & $py -m aiav.service.bundle dist
+          if ($LASTEXITCODE -ne 0) { throw "bundle manifest exit code $LASTEXITCODE" }
 
       - name: Bundle zip
         shell: python
@@ -98,9 +171,48 @@ jobs:
       - name: Installer (iscc)
         shell: pwsh
         run: |
-          & $env:ISCC "/DAppVersion=$env:VERSION_FILE" "/DBundleDir=$PWD\dist" "/DOutDir=$PWD\installer-out" installer\aiantivirus.iss
+          & $env:ISCC "/DAppVersion=$env:VERSION_FILE" "/DProductVersion=$env:VERSION" "/DNumVersion=$env:VERSION_NUM" "/DBundleDir=$PWD\dist" "/DOutDir=$PWD\installer-out" installer\aiantivirus.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc exit code $LASTEXITCODE" }
           Get-ChildItem installer-out
+          $i = (Get-Item "installer-out\AIAntivirusSetup-$env:VERSION_FILE.exe").VersionInfo
+          "installer: ProductName='$($i.ProductName)' ProductVersion='$($i.ProductVersion)'"
+          if ($i.ProductName -ne 'AI Antivirus' -or $i.ProductVersion -ne $env:VERSION) { throw "installer has no proper version resource" }
+
+      # ---- code signing, part 2: the installer (built from the signed programs)
+      - name: Upload unsigned installer
+        if: env.SIGN == 'true'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: installer-out/AIAntivirusSetup-${{ env.VERSION_FILE }}.exe
+          if-no-files-found: error
+
+      - name: Sign installer (SignPath, approved by hand)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed-installer
+
+      - name: Put the signed installer in place
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $f = "installer-out\AIAntivirusSetup-$env:VERSION_FILE.exe"
+          Copy-Item "signed-installer\AIAntivirusSetup-$env:VERSION_FILE.exe" $f -Force
+          $s = Get-AuthenticodeSignature $f
+          "$f : $($s.Status) $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
 
       - name: Collect release files and SHA256SUMS
         shell: pwsh
@@ -139,21 +251,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          SIGNED: ${{ needs.build.outputs.signed }}
         run: |
           ls -l release
-          cat > notes.md <<'EOF'
-          Beta build of AI Antivirus for Windows 10/11 (64-bit).
-
+          echo "Beta build of AI Antivirus for Windows 10/11 (64-bit)." > notes.md
+          echo >> notes.md
+          if [ "$SIGNED" = "true" ]; then
+            cat >> notes.md <<'EOF'
+          The installer, `AIAntivirus.exe` and `AIAntivirusService.exe` are code-signed.
+          Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+          See the [code signing policy](https://github.com/aiantivirus/ai-antivirus/blob/main/CODE_SIGNING_POLICY.md).
+          EOF
+          else
+            cat >> notes.md <<'EOF'
           **These files are not code-signed yet**, so Windows SmartScreen may warn when you run the installer.
           Check the SHA-256 of every file against `SHA256SUMS.txt` (for example `Get-FileHash <file>` in PowerShell)
-          before running anything.
+          before running anything. See the [code signing policy](https://github.com/aiantivirus/ai-antivirus/blob/main/CODE_SIGNING_POLICY.md).
+          EOF
+          fi
+          cat >> notes.md <<'EOF'
 
-          - `AIAntivirusSetup-*.exe` - one-file installer (English and Russian).
+          - `AIAntivirusSetup-*.exe` - one-file installer (English and Russian). Uninstall from Windows Settings → Apps.
           - `ai-antivirus-*-bundle.zip` - the build bundle (`AIAntivirus.exe` and `AIAntivirusService/`) for manual or scripted install.
           - `SHA256SUMS.txt` - checksums of the two files above.
 
+          What the program does, what it sends off the computer (by default nothing) and what it changes in Windows:
+          [README](https://github.com/aiantivirus/ai-antivirus#readme), [privacy](https://aiantivirus.pages.dev/en/privacy/).
+
           Built by GitHub Actions from this tag; see the `build` workflow run for the log.
           EOF
+          cat notes.md
           flags=""
           case "$TAG" in *beta*|*alpha*|*rc*) flags="--prerelease" ;; esac
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "AI Antivirus $TAG" --notes-file notes.md $flags

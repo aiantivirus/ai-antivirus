@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Privacy: "AI triages suspicious items itself" is now **off by default**; findings go to a model only after the user
+  turns it on or clicks "Explain". Users who never touched the switch get it off after the update.
+- Privacy: a cloud model provider without an API key (the default Groq address) is no longer contacted at all.
+  Before, the finding digest was sent and rejected with 401.
+- Code signing preparation (SignPath Foundation): version resources (product name and version) in both exes and
+  the installer; the build workflow signs the programs and the installer once SignPath is configured
+  (`.signpath/`, `CODE_SIGNING_POLICY.md`); release notes say whether the files are signed.
+- `LICENSE` (GPL-3.0 text) and `THIRD-PARTY-NOTICES.md` added to the repository.
+
 ## 0.3.0
 
 - Build from an elevated process (CI runner, administrator console): the build folder is now also owned by the

@@ -19,6 +19,15 @@
 #ifndef OutDir
   #define OutDir "Output"
 #endif
+; Version resource of the setup exe. ProductName and ProductVersion must match those of the signed programs
+; (tools\version_info.py; CODE_SIGNING_POLICY.md). ProductVersion is aiav\version.py VERSION, NumVersion its
+; numbers only (x.y.z.w); build.yml passes both, a plain numeric AppVersion works without them.
+#ifndef ProductVersion
+  #define ProductVersion AppVersion
+#endif
+#ifndef NumVersion
+  #define NumVersion AppVersion
+#endif
 
 [Setup]
 ; Fixed GUID: lets a newer setup replace an older one in "Apps and features".
@@ -41,6 +50,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutDir}
 OutputBaseFilename=AIAntivirusSetup-{#AppVersion}
+VersionInfoProductName=AI Antivirus
+VersionInfoProductTextVersion={#ProductVersion}
+VersionInfoProductVersion={#NumVersion}
+VersionInfoVersion={#NumVersion}
+VersionInfoTextVersion={#ProductVersion}
+VersionInfoCompany=AI Antivirus Team
+VersionInfoDescription=AI Antivirus Setup
+VersionInfoCopyright=Copyright (C) 2026 AI Antivirus Team. License: GPL-3.0
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

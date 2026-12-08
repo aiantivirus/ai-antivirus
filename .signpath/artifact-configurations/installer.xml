@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "installer" (copy it into the SignPath project, slug: installer).
+  Input: the GitHub artifact uploaded by .github/workflows/build.yml (step "Upload unsigned installer"),
+  a ZIP with the Inno Setup installer built from the already signed programs.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="AIAntivirusSetup-*.exe" product-name="AI Antivirus" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

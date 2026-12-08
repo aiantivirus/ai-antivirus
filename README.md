@@ -41,9 +41,20 @@ boundaries (in Russian). Open tasks: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 
 Security issues: please report privately through GitHub Security Advisories of this repository, not in public issues.
 
+## Download, privacy, uninstall
+
+Releases: [GitHub Releases](https://github.com/aiantivirus/ai-antivirus/releases) and the
+[download page](https://aiantivirus.pages.dev/en/download/), each file with its SHA-256. By default the program sends
+nothing about you, your files or findings off the computer; AI analysis is used only when you click "Explain" or turn
+on AI triage ([privacy policy](https://aiantivirus.pages.dev/en/privacy/)). To uninstall: Windows Settings → Apps →
+AI Antivirus.
+
 ## License and code signing
 
-[GPL-3.0](LICENSE). Code signing policy: [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+[GPL-3.0](LICENSE); third-party components: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+[Code signing policy](CODE_SIGNING_POLICY.md). Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org) (applied for; releases are unsigned until it is accepted).
 
 ---
 

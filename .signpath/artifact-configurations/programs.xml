@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "programs" (copy it into the SignPath project, slug: programs).
+  Input: the GitHub artifact uploaded by .github/workflows/build.yml (step "Upload unsigned programs"),
+  a ZIP with the two executables built from this repository. Upstream binaries (python312.dll, pywin32,
+  yara and other DLLs of the service folder) are NOT signed: they are not ours (SignPath Foundation rules).
+  Every signed file must carry product name "AI Antivirus" and the release version (tools/version_info.py).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="AI Antivirus" product-version="${version}">
+      <include path="AIAntivirus.exe" />
+      <include path="AIAntivirusService/AIAntivirusService.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>
