@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Build from an elevated process (CI runner, administrator console): the build folder is now also owned by the
   builder when it is closed, so the install-time folder-rights check passes without being relaxed.

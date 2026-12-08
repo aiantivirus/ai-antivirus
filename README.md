@@ -4,7 +4,7 @@
 questions in plain words: what happened, how bad it is, and what to do. It works next to Microsoft Defender and
 does not replace it.
 
-Status: **beta 0.2.17**. Interface language: Russian and English (chosen automatically from the Windows language, switchable in the window; some messages that come from the engine and the service are still Russian). Releases are not code-signed yet.
+Status: **0.3.0**. Interface language: Russian and English (chosen automatically from the Windows language, switchable in the window; some messages that come from the engine and the service are still Russian). Releases are not code-signed yet.
 
 [Русский](#русский) · [Site](https://aiantivirus.pages.dev)
 
@@ -53,7 +53,7 @@ Security issues: please report privately through GitHub Security Advisories of t
 простыми словами на три вопроса: что произошло, насколько это плохо и что сделать. Работает рядом с Защитником
 Windows и его не заменяет.
 
-Состояние: **бета 0.2.17**. Выпуски пока не подписаны.
+Состояние: **0.3.0**. Выпуски пока не подписаны.
 
 ### Правила, которые не меняются
 
