@@ -1,0 +1,159 @@
+name: build
+
+# Builds the bundle (window + service + manifest) and the one-file installer on a clean Windows runner.
+# Pushes to main and manual runs only produce artifacts; a tag v* also publishes a GitHub Release.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        id: py
+        with:
+          python-version: "3.12"
+
+      - name: Read version
+        shell: pwsh
+        run: |
+          $v = & "${{ steps.py.outputs.python-path }}" -c "from aiav.version import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0 -or -not $v) { throw "cannot read aiav/version.py" }
+          $file = ($v.Trim() -replace '\s+', '-')
+          "VERSION=$($v.Trim())" >> $env:GITHUB_ENV
+          "VERSION_FILE=$file" >> $env:GITHUB_ENV
+          "Version: $v (file name part: $file)"
+
+      - name: Build (build.ps1)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'aiav-build'
+          # Same script as on a developer machine; it exits 0 only if every step passed.
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File build.ps1 -BuildDir $dir -Python "${{ steps.py.outputs.python-path }}"
+          $code = $LASTEXITCODE
+          "build.ps1 exit code: $code"
+          if ($code -ne 0) { exit $code }
+
+      - name: Show build logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'aiav-build'
+          foreach ($n in 'build-ui.log', 'build-svc.log') {
+            $p = Join-Path $dir $n
+            "::group::$n (last 80 lines)"
+            if (Test-Path $p) { Get-Content $p -Tail 80 } else { "$p not found" }
+            "::endgroup::"
+          }
+          "::group::dist"
+          if (Test-Path dist) { Get-ChildItem dist -Recurse -Depth 1 | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200 }
+          "::endgroup::"
+
+      - name: Bundle zip
+        shell: python
+        run: |
+          import os, zipfile
+          from pathlib import Path
+          dist = Path("dist")
+          out = Path(f"ai-antivirus-{os.environ['VERSION_FILE']}-bundle.zip")
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(dist / "AIAntivirus.exe", "AIAntivirus.exe")
+              for p in sorted((dist / "AIAntivirusService").rglob("*")):
+                  if p.is_file():
+                      z.write(p, p.relative_to(dist).as_posix())
+          with zipfile.ZipFile(out) as z:
+              names = z.namelist()
+          print(f"{out}: {len(names)} files")
+          assert "AIAntivirus.exe" in names
+          assert "AIAntivirusService/AIAntivirusService.exe" in names
+          assert "AIAntivirusService/bundle-manifest.json" in names
+
+      - name: Make sure Inno Setup is available
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            foreach ($d in "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6") {
+              if (Test-Path "$d\ISCC.exe") { $iscc = "$d\ISCC.exe"; break }
+            }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed" }
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          $iscc = if ($iscc -is [string]) { $iscc } else { $iscc.Source }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+          "Using $iscc"
+
+      - name: Installer (iscc)
+        shell: pwsh
+        run: |
+          & $env:ISCC "/DAppVersion=$env:VERSION_FILE" "/DBundleDir=$PWD\dist" "/DOutDir=$PWD\installer-out" installer\aiantivirus.iss
+          if ($LASTEXITCODE -ne 0) { throw "iscc exit code $LASTEXITCODE" }
+          Get-ChildItem installer-out
+
+      - name: Collect release files and SHA256SUMS
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Move-Item "ai-antivirus-$env:VERSION_FILE-bundle.zip" release\
+          Move-Item "installer-out\AIAntivirusSetup-$env:VERSION_FILE.exe" release\
+          Set-Location release
+          $lines = Get-ChildItem -File | Sort-Object Name | ForEach-Object {
+            "{0} *{1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          # sha256sum format; LF line endings, no BOM
+          [IO.File]::WriteAllText("$PWD\SHA256SUMS.txt", (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-antivirus-${{ env.VERSION_FILE }}
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    # Only for tags v*: publishes the files built above as a GitHub Release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l release
+          cat > notes.md <<'EOF'
+          Beta build of AI Antivirus for Windows 10/11 (64-bit).
+
+          **These files are not code-signed yet**, so Windows SmartScreen may warn when you run the installer.
+          Check the SHA-256 of every file against `SHA256SUMS.txt` (for example `Get-FileHash <file>` in PowerShell)
+          before running anything.
+
+          - `AIAntivirusSetup-*.exe` - one-file installer (English and Russian).
+          - `ai-antivirus-*-bundle.zip` - the build bundle (`AIAntivirus.exe` and `AIAntivirusService/`) for manual or scripted install.
+          - `SHA256SUMS.txt` - checksums of the two files above.
+
+          Built by GitHub Actions from this tag; see the `build` workflow run for the log.
+          EOF
+          flags=""
+          case "$TAG" in *beta*|*alpha*|*rc*) flags="--prerelease" ;; esac
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "AI Antivirus $TAG" --notes-file notes.md $flags
