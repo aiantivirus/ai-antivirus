@@ -122,6 +122,22 @@ class PrivateDataTests(unittest.TestCase):
                 self.app._ask_openai("x", cfg)
             net.assert_not_called()
 
+    def test_cloud_without_key_refused_before_network(self):
+        # Настройки по умолчанию (адрес Groq) без ключа: выжимка находки не уходит даже ради ответа 401
+        cfg = dict(self.app.AI_DEFAULTS)
+        env = {k: v for k, v in os.environ.items() if k != cfg["openai_key_env"]}
+        with patch.dict(os.environ, env, clear=True), patch("urllib.request.urlopen") as net:
+            with self.assertRaises(OSError):
+                self.app._ask_openai("x", cfg)
+            net.assert_not_called()
+
+    def test_local_model_without_key_still_works(self):
+        cfg = dict(self.app.AI_DEFAULTS, openai_url="http://127.0.0.1:11434/v1", openai_key_env="")
+        with patch("urllib.request.urlopen", side_effect=OSError("локальная модель не запущена")) as net:
+            with self.assertRaises(OSError):
+                self.app._ask_openai("x", cfg)
+            net.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

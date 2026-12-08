@@ -102,7 +102,8 @@ class TriageRevokeTests(unittest.TestCase):
     def test_gate_reaches_real_sender(self):
         # gate действительно вызывается в отправителе перед сетью: без согласия urlopen не вызывается
         aiav = self.aiav
-        cfg = {"provider": "openai", "openai_url": "https://api.groq.com/openai/v1", "openai_model": "m",
+        # локальный адрес: облачному без ключа запрос не уходит ещё до сверки (test_private_data), здесь нужна сама сверка
+        cfg = {"provider": "openai", "openai_url": "http://127.0.0.1:11434/v1", "openai_model": "m",
                "openai_key_env": "", "model": "x", "daily_limit": 10, "triage_limit": 100}
 
         def refuse():
@@ -111,6 +112,13 @@ class TriageRevokeTests(unittest.TestCase):
                 patch("urllib.request.urlopen", side_effect=AssertionError("ушло в сеть")):
             with self.assertRaises(aiav.SendRevoked):
                 self.real_explain(self.found(5), auto=True, gate=refuse)
+
+    def test_off_by_default(self):
+        # Без явного согласия человека находки модели не уходят (CODE_SIGNING_POLICY.md, политика приватности)
+        self.aiav.SETTINGS.unlink()
+        self.assertFalse(self.api.triage_on())
+        self.assertEqual(self.api.deliver(self.found(7)), "alert")
+        self.assertEqual(self.calls, [])
 
     def test_turning_on_keeps_queue(self):
         for n in range(2):

@@ -208,6 +208,14 @@ KEY_HOSTS = {"GROQ_API_KEY": "api.groq.com", "OPENAI_API_KEY": "api.openai.com",
              "DEEPSEEK_API_KEY": "api.deepseek.com", "TOGETHER_API_KEY": "api.together.xyz"}
 
 
+def _host(url):
+    from urllib.parse import urlsplit
+    try:
+        return (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
 def key_allowed(env_name, url):
     """Можно ли отправить ключ из env_name по адресу url: только https и только на хост поставщика ключа."""
     from urllib.parse import urlsplit
@@ -234,6 +242,11 @@ def _ask_openai(prompt, cfg):
             raise OSError(f"ключ из {key_env} передаётся только своему поставщику "
                           f"({KEY_HOSTS.get(key_env.upper(), 'поставщик неизвестен')}) по https; адрес в настройках другой")
         headers["Authorization"] = "Bearer " + key
+    elif _host(cfg["openai_url"]) in KEY_HOSTS.values():
+        # Облачный поставщик без ключа всё равно ответит 401, но выжимка находки к тому времени уже ушла бы с машины
+        # (настройки по умолчанию — адрес Groq без ключа). Без ключа запрос облаку не отправляется вовсе.
+        raise OSError(f"для {_host(cfg['openai_url'])} нужен ключ в переменной окружения {key_env or '(не задана)'}; "
+                      "без ключа запрос не отправляется")
     req = urllib.request.Request(cfg["openai_url"].rstrip("/") + "/chat/completions", body, headers)
     if cfg.get("before_send"):
         cfg["before_send"]()  # последняя сверка согласия перед сетью (FR-10); отказ — исключение SendRevoked

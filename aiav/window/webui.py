@@ -400,7 +400,9 @@ class Api:
     REPEAT = 6 * 3600
 
     def triage_on(self):
-        return settings.load_settings().get("ai_triage", True) and ai.ai_config()["provider"] in ("auto", "openai")
+        # Выключена, пока человек сам её не включил: автоматическая отправка находок модели — передача данных с машины,
+        # а правило 3 и политика приватности обещают «по умолчанию ничего не уходит» (0.3.1, CODE_SIGNING_POLICY.md).
+        return settings.load_settings().get("ai_triage", False) and ai.ai_config()["provider"] in ("auto", "openai")
 
     def triage_set(self, on):
         with self._triage_lock:
