@@ -6,7 +6,7 @@ const path = require("path");
 const vm = require("vm");
 const assert = require("assert");
 
-const src = fs.readFileSync(path.join(__dirname, "..", "aiav", "window", "ui", "app.js"), "utf8");
+const ui = (name) => fs.readFileSync(path.join(__dirname, "..", "aiav", "window", "ui", name), "utf8");
 const els = {};
 function el(id) {
   if (!els[id]) {
@@ -21,7 +21,8 @@ const timers = [];
 const ctx = vm.createContext({ console, document: undefined,
   setInterval: (fn) => { timers.push(fn); return timers.length; },
   clearInterval: (id) => { if (id) timers[id - 1] = null; } });
-vm.runInContext(src, ctx);  // без document автозапуск страницы не срабатывает
+vm.runInContext(ui("i18n.js"), ctx);  // как в index.html: словарь до app.js
+vm.runInContext(ui("app.js"), ctx);  // без document автозапуск страницы не срабатывает
 ctx.document = { getElementById: el };
 const MB = 1048576;
 const results = [];
