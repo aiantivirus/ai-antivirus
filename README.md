@@ -4,7 +4,7 @@
 questions in plain words: what happened, how bad it is, and what to do. It works next to Microsoft Defender and
 does not replace it.
 
-Status: **beta 0.2.17**. Interface language: Russian (English is in progress). Releases are not code-signed yet.
+Status: **beta 0.2.17**. Interface language: Russian and English (chosen automatically from the Windows language, switchable in the window; some messages that come from the engine and the service are still Russian). Releases are not code-signed yet.
 
 [Русский](#русский) · [Site](https://aiantivirus.pages.dev)
 

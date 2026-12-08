@@ -5,6 +5,7 @@
 - Build from an elevated process (CI runner, administrator console): the build folder is now also owned by the
   builder when it is closed, so the install-time folder-rights check passes without being relaxed.
 - Signed program updates (client side, not yet wired to the page): release record verified with an ECDSA P-256 key through Windows CNG, bundle download with mirrors, hash and manifest checks, closed folder; installing still goes through the usual button, UAC and downgrade protection. Disabled until a release key is set in `aiav/core/release_key.py`. See `docs/UPDATES.md`.
+- English interface: the window is available in Russian and English. The language is chosen automatically (Russian if Windows is set to Russian, Belarusian, Ukrainian or Kazakh, otherwise English) and can be switched with the selector in the sidebar. AI explanations follow the window language. Texts produced by the engine and the service (finding reasons, installer log lines, some error messages, tray menu) are still Russian; see `docs/BACKLOG.md`, section E.
 
 ## 0.2.17 beta — first public source release
 
