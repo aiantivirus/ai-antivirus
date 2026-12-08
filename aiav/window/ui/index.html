@@ -126,6 +126,16 @@
     <section class="page" id="page-service" hidden>
       <h1 data-i18n="nav.service">Служба</h1>
       <p class="lead" data-i18n="svc.lead">Служба Windows следит за компьютером без входа в систему и при закрытом окне: новые файлы, запуски программ, скрипты PowerShell и новые записи автозагрузки — в реальном времени. Она только наблюдает и записывает; карантин и удаление остаются за вами.</p>
+      <div class="update-box" id="up-box" hidden>
+        <p class="status ok" id="up-title" role="status"></p>
+        <p class="status" id="up-notes" hidden></p>
+        <p class="status" id="up-progress" hidden></p>
+        <p class="status bad" id="up-error" hidden></p>
+        <div class="bar">
+          <button type="button" class="btn btn-primary" id="up-download" hidden data-i18n="up.download">Скачать</button>
+          <button type="button" class="btn btn-primary" id="up-install" hidden data-i18n="up.install">Установить обновление…</button>
+        </div>
+      </div>
       <div class="bar">
         <button type="button" class="btn btn-primary" id="sv-install" data-i18n="svc.install">Установить службу…</button>
         <button type="button" class="btn btn-danger" id="sv-remove" hidden data-i18n="svc.remove">Удалить службу…</button>

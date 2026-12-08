@@ -227,16 +227,16 @@ class PageLanguageTests(unittest.TestCase):
         script = Path(__file__).with_name("i18n_check.js")
         r = subprocess.run([NODE, str(script)], capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("i18n_check: 11 из 11", r.stdout)
+        self.assertIn("i18n_check: 16 из 16", r.stdout)
 
     def test_mock_exposes_language_methods(self):
         mock = (UI / "mock.js").read_text(encoding="utf-8")
-        for name in ("get_lang", "set_lang"):
+        for name in ("get_lang", "set_lang", "update_info", "update_download", "update_install"):
             self.assertRegex(mock, rf"\b{name}\s*:", f"в mock.js нет {name}")
 
     def test_api_has_methods_the_page_calls(self):
         from aiav.window import webui
-        for name in ("get_lang", "set_lang"):
+        for name in ("get_lang", "set_lang", "update_info", "update_download", "update_install"):
             self.assertTrue(callable(getattr(webui.Api, name, None)), name)
 
 

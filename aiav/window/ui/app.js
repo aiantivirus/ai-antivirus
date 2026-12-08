@@ -429,7 +429,7 @@ async function loadService() {
   if (r.root) rows.push([t("svc.row.root"), r.root + " — " + t("svc.row.root_note"), "mute"]);
   box.replaceChildren(...rows.map(([label, value, tone]) => item({ badge: [label, tone], title: value || "—" })));
 }
-async function setupService(action) {
+async function setupService(action, call) {
   const install = action === "install";
   const ok = await confirmBox(install ? t("svc.setup.install_title") : t("svc.setup.remove_title"), install ? t("svc.setup.install_body") : t("svc.setup.remove_body"),
     install ? t("svc.setup.install_yes") : t("svc.setup.remove_yes"), !install);
@@ -437,12 +437,54 @@ async function setupService(action) {
   const out = $("sv-result");
   out.hidden = false; out.className = "status";
   out.textContent = install ? t("svc.setup.confirm_install") : t("svc.setup.confirm_remove");
-  const r = await busy($(install ? "sv-install" : "sv-remove"), t("svc.setup.busy"), () => api.service_setup(action));
+  const r = await busy($(install ? "sv-install" : "sv-remove"), t("svc.setup.busy"), call || (() => api.service_setup(action)));
   if (!r.started) { out.className = "status warn"; out.textContent = t("svc.setup.unchanged", { error: r.error || t("svc.setup.cancelled") }); return; }
   out.className = "status " + (r.ok ? "ok" : "bad");
   out.textContent = (r.ok ? (install ? t("svc.setup.installed") : t("svc.setup.removed")) : t("svc.setup.failed")) + (r.lines.length ? "\n" + r.lines.join("\n") : "");
   for (let i = 0; i < 6; i++) { await new Promise((res) => setTimeout(res, 2000)); if (location.hash === "#service") await loadService(); }
   refreshOverview();
+}
+
+/* ---------- обновление программы (docs/UPDATES.md) ----------
+   Блок на странице «Служба» скрыт, пока выпуска нет. Страница только спрашивает update_info (он не ждёт сети: проверка
+   идёт в фоне в ядре, результат приходит при следующем вызове) и опрашивает его раз в секунду, пока идёт скачивание. */
+const UPDATE_RECHECK_MS = 3600000, UPDATE_FIRST_RECHECK_MS = 30000, UPDATE_POLL_MS = 1000;
+let updateTimer = 0, updateInfo = null;
+const updateNotes = (notes) => { const n = notes || {}; return String(n[getLang()] || n.en || n.ru || ""); };
+const updateRunning = (info) => { const st = info && info.download && info.download.stage; return st === "downloading" || st === "verifying"; };
+function updateProgressText(d) {
+  const mb = (n) => Math.round(n / 1048576);
+  if (d.stage === "verifying") return t("up.verifying");
+  if (d.total > 0) return t("up.downloading_of", { done: mb(d.done), total: mb(d.total), pct: Math.min(100, Math.floor(d.done * 100 / d.total)) });
+  return d.done > 0 ? t("up.downloading", { done: mb(d.done) }) : t("up.connecting");
+}
+function renderUpdate(info) {
+  updateInfo = info;
+  const d = (info && info.download) || {}, running = updateRunning(info);
+  const show = !!info && (info.state === "available" || running);
+  $("up-box").hidden = !show;
+  if (!show) return;
+  const ready = !!info.ready || d.stage === "ready", notes = updateNotes(info.notes);
+  $("up-title").textContent = t("up.title", { version: info.version });
+  $("up-notes").hidden = !notes; $("up-notes").textContent = notes;
+  const progress = running ? updateProgressText(d) : ready ? t("up.ready") : "";
+  $("up-progress").hidden = !progress; $("up-progress").textContent = progress;
+  const err = String(info.error || d.error || "");
+  $("up-error").hidden = !err; $("up-error").textContent = err;
+  $("up-download").hidden = running || ready;
+  $("up-install").hidden = !ready || running;
+}
+function scheduleUpdate(ms) { clearTimeout(updateTimer); updateTimer = setTimeout(checkUpdate, ms); }
+async function checkUpdate() {
+  let info = null;
+  try { info = await api.update_info(); } catch (e) { /* ядро занято: проверим позже, человека это не касается */ }
+  if (info && typeof info === "object") renderUpdate(info);
+  scheduleUpdate(updateRunning(info) ? UPDATE_POLL_MS : UPDATE_RECHECK_MS);
+}
+async function downloadUpdate(btn) {
+  const r = await busy(btn, t("up.connecting"), () => api.update_download());
+  await checkUpdate();
+  if (r && !r.started && r.error && !updateRunning(updateInfo)) { $("up-error").hidden = false; $("up-error").textContent = String(r.error); }
 }
 
 async function pickBundle() {
@@ -665,6 +707,7 @@ async function chooseLang(value) {
   const r = await api.set_lang(value);
   applyLang(r.lang, r.lang_setting);
   rerenderScan();
+  if (updateInfo) renderUpdate(updateInfo);
   if (mem.events) renderEvents(mem.events); else initEvents();
   const page = location.hash.slice(1);
   if (PAGES[page] && PAGES[page] !== refreshOverview) refreshOverview();  // обзорные тексты боковой панели и слежения
@@ -717,6 +760,8 @@ function start(bridge) {
   $("sv-remove").addEventListener("click", () => setupService("remove"));
   $("sv-pick").addEventListener("click", pickBundle);
   $("sv-refresh").addEventListener("click", loadService);
+  $("up-download").addEventListener("click", (e) => downloadUpdate(e.currentTarget));
+  $("up-install").addEventListener("click", () => setupService("install", () => api.update_install()));
   $("inc-refresh").addEventListener("click", loadIncidents);
   $("inc-more").addEventListener("click", () => loadIncidents(null, true));
   $("inc-back").addEventListener("click", loadIncidents);
@@ -726,6 +771,8 @@ function start(bridge) {
   emptyFindings($("scan-list")); initEvents();
   refreshOverview().then(route);
   poll();
+  setTimeout(checkUpdate, 0);  /* после первого экрана и без ожидания: update_info ядра не держит сеть */
+  setTimeout(checkUpdate, UPDATE_FIRST_RECHECK_MS);  /* первая проверка идёт в фоне, её итог виден при следующем вызове */
 }
 
 /* ---------- запуск (FR-08) ----------

@@ -287,3 +287,5 @@ dialog h2 { margin-top: 0; font-size: var(--f-xl); }
   padding: var(--s-2) var(--s-3); border: 1px solid var(--warn); border-radius: var(--r-m); background: var(--surface);
   color: var(--text); font-size: var(--f-s); }
 .demo-banner[hidden] { display: none; }
+.update-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--s-3) var(--s-4); margin: var(--s-3) 0; }
+.update-box .status { margin: var(--s-2) 0; }

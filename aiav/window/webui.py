@@ -974,7 +974,11 @@ class Api:
             out.append({"time": r.get("time", ""), "event": r.get("event", ""), "rest": json.dumps(rest, ensure_ascii=False)[:600]})
         return {"lines": out}
 
-    # ---- обновление программы (docs/UPDATES.md); страница подключается отдельно
+    # ---- обновление программы (docs/UPDATES.md)
+
+    def _offline(self):
+        """Проверки окна (--selfcheck, --clicktest, язык принудительный) в сеть не ходят."""
+        return bool(self._lang_forced or getattr(self, "_quiet", False))
 
     def update_info(self):
         """Состояние обновления. Сервер спрашивается не чаще раза в сутки (update.check).
@@ -982,7 +986,9 @@ class Api:
          ready: bool (комплект версии скачан и проверен),
          download: {stage: "idle"|"downloading"|"verifying"|"ready"|"error", done, total, error}}"""
         from aiav.window import update
-        info = update.check()
+        # Сеть не ждём: пора спрашивать сервер — проверка идёт в фоне, пока отвечаем по сохранённому; в режимах
+        # самопроверки сети нет вовсе.
+        info = dict(update.NONE, notes={}) if self._offline() else update.check_background()
         got = update.progress()
         info["current"] = VERSION
         info["ready"] = bool(info["version"] and info["state"] == "available"
@@ -993,6 +999,8 @@ class Api:
     def update_download(self):
         """Запускает скачивание в фоновом потоке; ход — в update_info()["download"]. {started: bool, error}."""
         from aiav.window import update
+        if self._offline():
+            return {"started": False, "error": "Нового выпуска нет."}
         info = update.check()
         if info["state"] != "available":
             return {"started": False, "error": info["error"] or "Нового выпуска нет."}

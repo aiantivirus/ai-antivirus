@@ -87,6 +87,9 @@
     service_setup: (a) => { st.service = a !== "remove"; return wait(1500, { started: true, ok: true, lines: st.service
       ? ["Программа службы скопирована в C:\\Program Files\\AI Antivirus.", "Служба «AI Antivirus» зарегистрирована: запускается вместе с Windows, после сбоя перезапускается.", "Служба запущена."]
       : ["Служба «AI Antivirus» удалена из Windows."] }); },
+    update_info: () => wait(10, { state: "none", version: "", notes: {}, error: "", current: "0.2.1 beta", ready: false, download: { stage: "idle", done: 0, total: 0, error: "" } }),
+    update_download: () => wait(10, { started: false, error: "" }),
+    update_install: () => wait(10, { started: false, error: "" }),
     get_lang: () => wait(10, langOf(langSetting())),
     set_lang: (v) => { localStorage.setItem("aiav-lang", v); return wait(10, { lang: langOf(v), lang_setting: v }); },
     set_theme: (t) => { st.theme = t; localStorage.setItem("aiav-theme", t); return wait(10, {}); },

@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -285,6 +286,65 @@ class DownloadTests(UpdateBase):
             self.assertEqual(update.ready_source(), "")
 
 
+class BackgroundTests(UpdateBase):
+    def setUp(self):
+        super().setUp()
+        update._bg.update(thread=None, failed=0.0)
+
+    def join(self):
+        th = update._bg["thread"]
+        if th:
+            th.join(10)
+            self.assertFalse(th.is_alive())
+
+    def test_first_call_returns_none_at_once_and_result_comes_later(self):
+        gate, started, calls = threading.Event(), threading.Event(), []
+
+        def fetch(ch):
+            calls.append(ch)
+            started.set()
+            self.assertTrue(gate.wait(10))
+            return self.signed()
+        t0 = 1_000_000
+        first = update.check_background(now=t0, current="0.2.17", fetch=fetch)  # сеть заблокирована, а вызов вернулся
+        self.assertEqual((first["state"], first["version"]), ("none", ""))
+        self.assertTrue(started.wait(10))
+        again = update.check_background(now=t0, current="0.2.17", fetch=fetch)  # пока идёт проверка — вторую не запускаем
+        self.assertEqual(again["state"], "none")
+        gate.set()
+        self.join()
+        later = update.check_background(now=t0 + 5, current="0.2.17", fetch=fetch)
+        self.assertEqual((later["state"], later["version"]), ("available", "1.0.0"))
+        self.assertEqual(len(calls), 1)
+
+    def test_throttle_24h_in_background(self):
+        calls = []
+
+        def fetch(ch):
+            calls.append(ch)
+            return self.signed()
+        t0 = 1_000_000
+        update.check_background(now=t0, current="0.2.17", fetch=fetch)
+        self.join()
+        self.assertEqual(update.check_background(now=t0 + 23 * HOUR, current="0.2.17", fetch=fetch)["state"], "available")
+        self.join()
+        self.assertEqual(len(calls), 1)
+        update.check_background(now=t0 + 25 * HOUR, current="0.2.17", fetch=fetch)
+        self.join()
+        self.assertEqual(len(calls), 2)
+
+    def test_disabled_and_crash_do_not_hit_network(self):
+        with patch.object(release_key, "PUBLIC_KEY", ""):
+            got = update.check_background(fetch=lambda ch: self.fail("сеть при пустом ключе"))
+        self.assertEqual(got["state"], "disabled")
+
+        def crash(ch):
+            raise RuntimeError("unexpected")
+        update.check_background(now=5, fetch=crash)
+        self.join()
+        self.assertEqual(update.check_background(now=5, fetch=lambda ch: self.fail("повтор сразу после сбоя"))["state"], "none")
+
+
 class ApiTests(UpdateBase):
     def api(self):
         return webui.Api.__new__(webui.Api)
@@ -325,6 +385,23 @@ class ApiTests(UpdateBase):
                 patch.object(update, "start_download") as sd:
             self.assertFalse(self.api().update_download()["started"])
         sd.assert_not_called()
+
+    def test_test_modes_never_touch_network(self):
+        def boom(*a, **k):
+            raise AssertionError("сеть в режиме проверки окна")
+        for forced, quiet in (("ru", False), (None, True)):
+            api = self.api()
+            api._lang_forced, api._quiet = forced, quiet
+            with patch.object(cloud, "fetch_manifest", boom), patch.object(update, "check", boom),                     patch.object(update, "check_background", boom), patch.object(update, "start_download", boom):
+                info = api.update_info()
+                self.assertEqual((info["state"], info["version"], info["ready"]), ("none", "", False))
+                self.assertEqual(set(info), {"state", "version", "notes", "error", "current", "ready", "download"})
+                self.assertFalse(api.update_download()["started"])
+
+    def test_update_info_uses_background_check(self):
+        with patch.object(update, "check_background", return_value=dict(update.NONE, notes={})) as cb,                 patch.object(update, "check", side_effect=AssertionError("синхронная проверка")):
+            self.assertEqual(self.api().update_info()["state"], "none")
+        cb.assert_called_once_with()
 
 
 if __name__ == "__main__":

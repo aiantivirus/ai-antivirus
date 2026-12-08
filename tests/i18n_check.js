@@ -63,9 +63,9 @@ const fakeDocument = {
   },
 };
 
-function makeContext() {
-  const ctx = vm.createContext({ console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    requestAnimationFrame: (fn) => fn(), window: { addEventListener() {} }, location: { hash: "", search: "" } });
+function makeContext(extra) {
+  const ctx = vm.createContext(Object.assign({ console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    requestAnimationFrame: (fn) => fn(), window: { addEventListener() {} }, location: { hash: "", search: "" } }, extra));
   vm.runInContext(read("i18n.js"), ctx);  // как в index.html: словарь до app.js
   vm.runInContext(read("app.js"), ctx);   // без document автозапуск страницы не срабатывает
   ctx.document = fakeDocument;
@@ -237,6 +237,115 @@ async function check(name, fn) { await fn(); results.push(name); }
       const txt = el.attrs["data-i18n"] ? el.textContent : "";
       if (txt && !DYNAMIC.has(el.id)) assert.ok(!/[А-Яа-яЁё]/.test(txt), el.attrs["data-i18n"] + ": " + txt);
     }
+  });
+
+  /* ---------- блок обновления на странице «Служба» ---------- */
+  const DL = (stage, done, total, error) => ({ stage, done: done || 0, total: total || 0, error: error || "" });
+  const UP = (over) => Object.assign({ state: "available", version: "1.2.0", notes: { ru: "Исправления", en: "Fixes" }, error: "", current: "0.2.17 beta", ready: false, download: DL("idle") }, over);
+  function updatePage(lang, infos) {
+    const timers = [], calls = [];
+    const page = makeContext({ setTimeout: (fn, ms) => { timers.push(ms); return timers.length; } });
+    run(page, `setLang(${JSON.stringify(lang)})`);
+    const queue = infos.slice();
+    page.__fake = {
+      update_info: async () => { calls.push("info"); return queue.length > 1 ? queue.shift() : queue[0]; },
+      update_download: async () => { calls.push("download"); return { started: true, error: "" }; },
+      update_install: async () => { calls.push("install"); return { started: true, ok: true, lines: ["done"] }; },
+      service_setup: async () => { calls.push("service_setup"); return { started: true, ok: true, lines: [] }; },
+    };
+    run(page, "api = globalThis.__fake; confirmBox = async () => true");
+    return { page, timers, calls };
+  }
+  const visible = () => !byId["up-box"].hidden;
+
+  await check("обновление: для none, disabled и error блок скрыт", async () => {
+    for (const state of ["none", "disabled", "error"]) {
+      const { page } = updatePage("en", [UP({ state, error: state === "error" ? "boom" : "" })]);
+      byId["up-box"].hidden = false;
+      await run(page, "checkUpdate()");
+      assert.strictEqual(visible(), false, state);
+    }
+    const { page } = updatePage("en", [UP({ state: "available" })]);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(visible(), true);
+    page.__fake.update_info = async () => { throw new Error("core busy"); };
+    await run(page, "checkUpdate()");  // сбой вызова не ломает страницу
+    assert.strictEqual(visible(), true);
+  });
+
+  await check("обновление: версия и заметки на языке окна, кнопка «Скачать»", async () => {
+    const { page } = updatePage("en", [UP()]);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(byId["up-title"].textContent, "Version 1.2.0 is available");
+    assert.strictEqual(byId["up-notes"].textContent, "Fixes");
+    assert.strictEqual(byId["up-download"].hidden, false);
+    assert.strictEqual(byId["up-install"].hidden, true);
+    assert.strictEqual(byId["up-progress"].hidden, true);
+    assert.strictEqual(byId["up-error"].hidden, true);
+    const { page: ru } = updatePage("ru", [UP()]);
+    await run(ru, "checkUpdate()");
+    assert.strictEqual(byId["up-title"].textContent, "Доступна версия 1.2.0");
+    assert.strictEqual(byId["up-notes"].textContent, "Исправления");
+  });
+
+  await check("обновление: заметки — язык окна, затем en, затем ru; только текст", async () => {
+    const cases = [["en", { ru: "Р", en: "E" }, "E"], ["ru", { ru: "Р", en: "E" }, "Р"], ["ru", { en: "E" }, "E"], ["en", { ru: "Р" }, "Р"],
+      ["en", { ru: "Р", en: "" }, "Р"], ["en", {}, ""], ["en", { en: "<b>x</b>" }, "<b>x</b>"]];
+    for (const [lang, notes, want] of cases) {
+      const { page } = updatePage(lang, [UP({ notes })]);
+      await run(page, "checkUpdate()");
+      assert.strictEqual(byId["up-notes"].textContent, want, lang + " " + JSON.stringify(notes));
+      assert.strictEqual(byId["up-notes"].hidden, want === "");
+    }
+  });
+
+  await check("обновление: скачать, ход, готово, установить — порядок вызовов", async () => {
+    const infos = [UP(), UP({ download: DL("downloading", 0, 0) }), UP({ download: DL("downloading", 10 * 1048576, 40 * 1048576) }),
+      UP({ download: DL("verifying", 40 * 1048576, 40 * 1048576) }), UP({ ready: true, download: DL("ready", 40 * 1048576, 40 * 1048576) })];
+    const { page, timers, calls } = updatePage("en", infos);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(timers.at(-1), 3600000, "без скачивания опрос редкий");
+    await run(page, "downloadUpdate(document.getElementById('up-download'))");
+    await settle();
+    assert.deepStrictEqual(calls.slice(0, 3), ["info", "download", "info"]);
+    assert.strictEqual(byId["up-progress"].textContent, "Connecting to the update server…");
+    assert.strictEqual(byId["up-download"].hidden, true, "во время скачивания кнопки «Скачать» нет");
+    assert.strictEqual(timers.at(-1), 1000, "пока идёт скачивание — опрос раз в секунду");
+    await run(page, "checkUpdate()");
+    assert.strictEqual(byId["up-progress"].textContent, "Downloaded 10 of 40 MB (25%).");
+    assert.strictEqual(timers.at(-1), 1000);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(byId["up-progress"].textContent, "Verifying the download…");
+    assert.strictEqual(byId["up-install"].hidden, true);
+    assert.strictEqual(timers.at(-1), 1000);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(byId["up-install"].hidden, false);
+    assert.strictEqual(byId["up-download"].hidden, true);
+    assert.strictEqual(byId["up-progress"].textContent, "The update is downloaded and verified. You can install it.");
+    assert.strictEqual(timers.at(-1), 3600000, "опрос остановлен");
+    const before = calls.length;
+    run(page, "setupService('install', () => api.update_install())");
+    await settle();
+    assert.deepStrictEqual(calls.slice(before), ["install"], "ставит update_install, не service_setup");
+    assert.strictEqual(byId["sv-result"].className, "status ok");
+    assert.strictEqual(byId["sv-result"].textContent, "The service was installed.\ndone", "тот же разбор результата, что у кнопки службы");
+  });
+
+  await check("обновление: ошибки скачивания и отказ запуска показываются в блоке", async () => {
+    const { page } = updatePage("en", [UP({ download: DL("error", 0, 0, "hash mismatch") })]);
+    await run(page, "checkUpdate()");
+    assert.strictEqual(byId["up-error"].textContent, "hash mismatch");
+    assert.strictEqual(byId["up-error"].hidden, false);
+    assert.strictEqual(byId["up-download"].hidden, false, "после сбоя можно повторить");
+    const { page: p2 } = updatePage("en", [UP({ error: "too old" })]);
+    await run(p2, "checkUpdate()");
+    assert.strictEqual(byId["up-error"].textContent, "too old");
+    p2.__fake.update_info = async () => UP();
+    p2.__fake.update_download = async () => ({ started: false, error: "no release" });
+    await run(p2, "downloadUpdate(document.getElementById('up-download'))");
+    await settle();
+    assert.strictEqual(byId["up-error"].hidden, false);
+    assert.strictEqual(byId["up-error"].textContent, "no release");
   });
 
   console.log("i18n_check: " + results.length + " из " + results.length);

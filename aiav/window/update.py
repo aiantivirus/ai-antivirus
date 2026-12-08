@@ -94,6 +94,41 @@ def check(now=None, current=None, channel=None, force=False, fetch=None):
     return out
 
 
+NONE = {"state": "none", "version": "", "notes": {}, "error": ""}
+_bg = {"thread": None, "failed": 0.0}
+RETRY_AFTER_CRASH = 600
+
+
+def _due(channel, now):
+    """True, если check() пошёл бы в сеть: ключ есть, а сохранённая проверка старше суток или другого канала."""
+    saved = jsonstore.read(STATE)
+    age = now - float(saved.get("checked") or 0)
+    return not (saved.get("channel") == channel and 0 <= age < CHECK_EVERY)
+
+
+def check_background(now=None, current=None, channel=None, fetch=None):
+    """check() для окна: не ждёт сети. Если проверка не нужна (ответ по сохранённой записи, ключа нет) — отвечает
+    сразу; если пора спрашивать сервер, запускает проверку в фоновом потоке и пока отвечает «нового нет».
+    Результат ляжет в update.json, и следующий вызов вернёт его без сети. Одновременно идёт одна проверка."""
+    now = time.time() if now is None else now
+    channel = channel or _channel()
+    if not cloud.enabled() or not _due(channel, now):
+        return check(now=now, current=current, channel=channel, fetch=fetch)
+
+    def work():
+        try:
+            check(now=now, current=current, channel=channel, fetch=fetch)
+        except Exception:  # сбой проверки не должен ни ронять поток, ни крутить сеть на каждый вызов страницы
+            _bg["failed"] = time.time()
+
+    with _lock:
+        th = _bg["thread"]
+        if (th is None or not th.is_alive()) and time.time() - _bg["failed"] >= RETRY_AFTER_CRASH:
+            th = _bg["thread"] = threading.Thread(target=work, name="update-check", daemon=True)
+            th.start()
+    return dict(NONE, notes={})
+
+
 def cached_manifest(channel=None):
     """Подписанная запись из последней проверки (подпись и поля проверяются заново) или None."""
     channel = channel or _channel()
