@@ -15,7 +15,7 @@
   const langSetting = () => localStorage.getItem("aiav-lang") || "auto";
   const ex = () => ({ paths: st.paths.slice(), hashes: st.hashes.slice(), service: st.service, missing: 0 });
   window.mockApi = {
-    overview: () => wait(150, { version: "0.2.1 beta · демо", watch: st.watch, service: st.service, service_state: st.service ? "running" : "missing", service_sensors: st.service ? [5, 5] : [0, 0], service_outdated: false, triage: st.triage !== false, triage_can: true, quiet_today: 2, autostart: st.autostart, theme: st.theme, lang: langOf(langSetting()), lang_setting: langSetting(), rules: 5081, hashes: 1506,
+    overview: () => wait(150, { version: "0.2.1 beta · демо", watch: st.watch, service: st.service, service_state: st.service ? "running" : "missing", service_sensors: st.service ? [5, 5] : [0, 0], service_outdated: false, triage: st.triage !== false, triage_can: true, respond: st.respond || "ask", respond_choose: false, quiet_today: 2, autostart: st.autostart, theme: st.theme, lang: langOf(langSetting()), lang_setting: langSetting(), rules: 5081, hashes: 1506,
       bases_date: "03.12.2026", quarantine: st.quarantine.length, today: 2, last_scan: { time: "03.12 06:10", files: 1843, threats: 1, suspicious: 1 },
       recent: findings, watch_dirs: ["C:\\Users\\demo\\Downloads", "C:\\Users\\demo\\Desktop", "C:\\Users\\demo\\AppData\\Local\\Temp"] }),
     scan: () => { let n = 0; const t = setInterval(() => { n += 240; queue.push({ type: "scan_progress", files: n, path: "C:\\Users\\demo\\Downloads\\file" + n + ".exe" });
@@ -40,6 +40,7 @@
       { pid: 912, name: "chrome.exe", path: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", level: "clean", score: 0, remote: ["142.250.74.14:443", "140.82.112.26:443"], listen: [], reasons: [], kind: "запущенный процесс", text: "" }] }),
     kill: () => wait(200, { ok: true }),
     triage_set: (on) => { st.triage = !!on; return wait(50, { triage: st.triage }); },
+    respond_set: (mode) => { st.respond = mode; return wait(50, { respond: mode }); },
     kill_quarantine: () => wait(600, { ok: true }),
     file_card: (path) => wait(300, { path, sha256: "cd".repeat(32), level: "suspicious", reasons: ["нет цифровой подписи"] }),
     events: () => wait(800, { notes: ["Скрипты PowerShell: прочитано записей 1158. Полная запись включена.", "Запуски программ: прочитано записей 3144."], rows: [

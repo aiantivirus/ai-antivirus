@@ -127,12 +127,16 @@ def scan_file(path, stop=None):
         res.update(level="error", error=str(e))
         return res
 
+    # certain — точное основание, а не оценка: по нему режим «сам» (aiav.core.respond) действует без человека
     if res["sha256"] in rules.BAD_HASHES:
         add(10, "известный вредоносный файл: " + rules.BAD_HASHES[res["sha256"]])
+        res["certain"] = "hash"
     elif rules.EICAR_MARK in head[:4096]:
         add(10, "сигнатура тестового файла EICAR")
+        res["certain"] = "eicar"
     elif bases.BASES["hashes"] and bases.hash_in(bases.BASES["hashes"], res["sha256"]):
         add(10, "известный вредоносный файл (хэш-база)")
+        res["certain"] = "hash"
     sig = None
     if ext not in rules.SCRIPT_EXT and (head[:2] == b"MZ" or ext == ".msi"):
         sig = signature.signature_info(path)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- New: automatic response. When a file exactly matches the base of known malware, the program can move it to
+  quarantine and end its process without waiting for a click; the person gets a notification and can restore the
+  file. Off until chosen: on first start the window asks once ("Ask me" / "Stop it automatically"), the switch is
+  on the Watch page. Windows programs, signed files and exclusions are never touched automatically; nothing is
+  deleted for good.
+- New: detection bench (`tools/bench/`): what the engine says about every file of a sample set, by file type and
+  with or without the hash base; the same set checked by Microsoft Defender. For an isolated test machine only:
+  samples are scanned, never started.
 - Privacy: "AI triages suspicious items itself" is now **off by default**; findings go to a model only after the user
   turns it on or clicks "Explain". Users who never touched the switch get it off after the update.
 - Privacy: a cloud model provider without an API key (the default Groq address) is no longer contacted at all.

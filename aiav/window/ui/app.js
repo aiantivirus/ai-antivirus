@@ -206,6 +206,13 @@ function applyLang(lang, setting) {
 }
 
 /* ---------- обзор ---------- */
+/* Первый запуск: человек один раз выбирает, действует ли программа сама при точном совпадении с базой */
+async function chooseRespond() {
+  const pick = await dialog(t("respond.choose_title"), h("p", null, t("respond.choose_text")),
+    [{ label: t("respond.choose_ask"), value: "ask" }, { label: t("respond.choose_auto"), value: "auto", cls: "btn-primary" }]);
+  await api.respond_set(pick || "ask");
+  refreshOverview();
+}
 async function refreshOverview() {
   let o;
   try { o = await api.overview(); } catch (e) { $("hero-title").textContent = t("ov.no_core"); $("hero-sub").textContent = String(e); return; }
@@ -235,6 +242,9 @@ async function refreshOverview() {
   $("sw-auto").checked = o.autostart;
   $("sw-triage").checked = o.triage; $("sw-triage").disabled = !o.triage_can;
   $("triage-note").textContent = !o.triage_can ? t("triage.unavailable") : o.triage ? t("triage.on") : t("triage.off");
+  $("sw-respond").checked = o.respond === "auto";
+  $("respond-note").textContent = o.respond === "auto" ? t("respond.on") : t("respond.off");
+  if (o.respond_choose && !mem.respondAsked) { mem.respondAsked = true; chooseRespond(); }
   const sens = o.service_sensors || [0, 0];
   $("t-svc").textContent = o.service ? (o.service_outdated ? t("svc.tile.update") : t("svc.tile.running")) : o.service_state === "missing" ? t("svc.tile.none") : svcState(o.service_state, t("svc.tile.nolink"));
   $("t-svc").className = "tile-value" + (o.service ? (o.service_outdated || o.window_outdated || sens[0] < sens[1] ? " tone-warn" : "") : o.service_state === "missing" ? "" : " tone-bad");
@@ -726,6 +736,7 @@ async function poll() {
       else if (ev.type === "quick") startScan("quick");
       else if (ev.type === "overview") refreshOverview();
       else if (ev.type === "toast") toast(ev.title, ev.text, ev.tone);
+      else if (ev.type === "auto_done") toast(t("respond.done_title"), t(ev.killed ? "respond.done_killed" : "respond.done_text", { name: ev.name }), "bad");
     }
   } catch (e) { /* окно закрывается или ядро занято: следующий опрос повторит */ }
   setTimeout(poll, 700);
@@ -738,6 +749,7 @@ function start(bridge) {
   for (const id of ["sw-watch", "sw-watch-home"]) $(id).addEventListener("change", (e) => setWatch(e.target.checked));
   $("sw-auto").addEventListener("change", async (e) => { const r = await api.autostart_set(e.target.checked); e.target.checked = r.autostart; if (r.error) toast(t("sw.autostart_toast"), r.error, "bad"); });
   $("sw-triage").addEventListener("change", async (e) => { await api.triage_set(e.target.checked); refreshOverview(); });
+  $("sw-respond").addEventListener("change", async (e) => { await api.respond_set(e.target.checked ? "auto" : "ask"); refreshOverview(); });
   $("ar-check").addEventListener("click", checkAutoruns);
   $("ar-all").addEventListener("change", renderAutoruns);
   $("ar-accept").addEventListener("click", async () => {

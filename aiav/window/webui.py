@@ -17,8 +17,8 @@ from ctypes import wintypes
 from pathlib import Path
 
 from aiav.core import (
-    ai, autorun_fix, autoruns, bases, exclusions, incidents, journal, paths, processes, quarantine, scan, settings,
-    watcher, winevents
+    ai, autorun_fix, autoruns, bases, exclusions, incidents, journal, paths, processes, quarantine, respond, scan,
+    settings, watcher, winevents,
 )
 from aiav.window import startup
 from aiav.core.labmarks import is_lab
@@ -306,6 +306,9 @@ class Api:
             "watch_state": sensor, "watch_ok": not watching or not sensor or sensor.startswith("следит"),
             "service_state": self._svc_state, "service_sensors": self._sensors(),
             "triage": self.triage_on(), "triage_can": ai.ai_config()["provider"] in ("auto", "openai"),
+            # режим ответа: "ask" | "auto"; пока человек не выбрал — пусто, и страница один раз спрашивает
+            # (в проверках окна вопрос не задаётся: они нажимают кнопки по своему сценарию)
+            "respond": respond.mode(), "respond_choose": respond.mode() == "" and not self._lang_forced,
             "quiet_today": quiet_today,
             "service_outdated": bool(self._svc and self._svc["version"] != VERSION and not window_older(self._svc["version"])),
             "window_outdated": bool(self._svc and window_older(self._svc["version"])),
@@ -415,6 +418,36 @@ class Api:
             self.alert(r, tray)
         return {"triage": on}
 
+    # ---- режим «сам»: уверенная угроза уходит в карантин без нажатия (aiav.core.respond)
+    def respond_set(self, mode):
+        try:
+            return {"respond": respond.set_mode(mode)}
+        except ValueError as e:
+            return {"error": str(e), "respond": respond.mode()}
+
+    AUTO_TEXT = {
+        "ru": ("AI Antivirus: угроза остановлена", "{name} перенесён в карантин. Вернуть можно на странице «Карантин»."),
+        "en": ("AI Antivirus: threat stopped", "{name} was moved to quarantine. You can restore it on the Quarantine page."),
+    }
+
+    def _auto_respond(self, r):
+        """Возвращает запись о сделанном или None: тогда находку, как и раньше, решает человек."""
+        if r.get("level") != "threat" or not r.get("path") or respond.mode() != "auto":
+            return None
+        try:
+            done = respond.act(r["path"], r.get("pid"))
+        except Exception as e:
+            journal.log("error", where="auto_response", error=str(e)[:300])
+            return None
+        if not done or done.get("error"):
+            return None  # не вышло — человек увидит находку и решит сам
+        name = os.path.basename(done["path"])
+        self.push(type="auto_done", name=name, killed=bool(done.get("killed")))
+        title, text = self.AUTO_TEXT[self.get_lang() if self.get_lang() in self.AUTO_TEXT else "en"]
+        self.notify(title, text.format(name=name))
+        self.push(type="overview")
+        return done
+
     def _drain_triage(self):
         out = []
         while True:
@@ -429,6 +462,8 @@ class Api:
         r.setdefault("reasons", [])
         # время находки (у находок службы оно уже есть; своя записана в журнал мгновением раньше)
         r.setdefault("time", time.strftime("%Y-%m-%d %H:%M:%S"))
+        if self._auto_respond(r):
+            return "auto"
         key, now = str(r.get("path", "")).lower(), time.time()
         was = self._told.get(key)
         if was and now - was[0] < self.REPEAT and not (r.get("level") == "threat" and was[1] != "threat"):

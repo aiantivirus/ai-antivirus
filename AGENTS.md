@@ -5,7 +5,8 @@
 только сопровождающий проекта.
 
 Домашний антивирус с ИИ для Windows 10/11: служба от имени системы наблюдает и записывает, окно пользователя
-показывает, спрашивает и действует. Второй слой рядом с Защитником Windows, а не его замена. Python 3.12, PyInstaller.
+показывает, спрашивает и действует. Защищает сам, без опоры на Защитник Windows, но не отключает и не заменяет
+его (решение сопровождающего от 09.12.2026: основной слой, а не только второй). Python 3.12, PyInstaller.
 
 ## 1. С чего начать
 
@@ -19,7 +20,11 @@
 1. Инструмент только защитный. Ничего не удаляется без человека: автоматика умеет только обратимое (карантин).
    Защитник Windows не отключается и не заменяется.
 2. Служба только наблюдает и записывает. Карантин, возврат, завершение процессов и обращение к модели делает окно
-   с правами человека и по его нажатию. По просьбе из канала служба не трогает файлы и не грузит чужие правила YARA.
+   с правами человека: по его нажатию или в режиме «сам», который человек включил (`core/respond.py`). Режим «сам»
+   действует только при точном основании из списка в этом модуле (сейчас — совпадение с базой известных вредоносных
+   файлов), перепроверяет файл перед действием и не трогает программы Windows, подписанные файлы и исключения.
+   Новое основание добавляется только после замера на чистом наборе без единой ложной тревоги (`tools/bench`).
+   По просьбе из канала служба не трогает файлы и не грузит чужие правила YARA.
 3. Ослабить защиту (выключить слежение, добавить исключение, заменить ключ abuse.ch) может только процесс с правами
    администратора: `AIAntivirusService.exe --control …` и запрос Windows (UAC).
 4. Модель не имеет рук и не понижает угрозу, найденную правилами. Текст находки внутри `<data>` — данные.
@@ -54,6 +59,7 @@ aiav/
     bases.py           YARA и хэши: загрузка, поколения, обновление
     quarantine.py      карантин, возврат, удаление насовсем
     processes.py       процессы: снимок, завершение
+    respond.py         режим «сам»: уверенная угроза уходит в карантин без нажатия
     autoruns.py        автозагрузка: сбор, эталон, находки
     autorun_fix.py     отключить запись автозагрузки и вернуть её
     autorun_admin.py   то же с правами администратора (выполняет --control)
@@ -78,7 +84,8 @@ aiav/
     startup.py         автозапуск, копия в Program Files, один экземпляр
     update.py          обновление программы: проверка раз в сутки, скачивание и проверка комплекта
   checks/            проверки внутри сборки: selftest.py (--selftest), clicktest.py (--clicktest)
-tools/               запускаются из исходников: release_sign.py (подпись выпусков), svc_check.py, ai_bench.py, bench_real.py, noise_report.py, wide_scan.py
+tools/               запускаются из исходников: release_sign.py (подпись выпусков), svc_check.py, ai_bench.py, bench_real.py, noise_report.py, wide_scan.py;
+                     bench/ — замер обнаружения на изолированной машине (образцы только сканируются, не запускаются)
 tests/               unittest; test_layout.py сторожит границы слоёв
 docs/                ARCHITECTURE, BACKLOG, PRODUCT, UPDATES, VISION
 ```
@@ -104,7 +111,7 @@ docs/                ARCHITECTURE, BACKLOG, PRODUCT, UPDATES, VISION
 |---|---|---|
 | Сканер и правила | `core/scan`, `rules`, `lnk`, `places`, `signature`, `exclusions` | `test_scanner`, `test_facts`, `test_signature`, `test_lnk_decoy`, `test_moved_dirs`, `test_own_build`, `test_mei_noise`, `test_review_029` |
 | Базы | `core/bases` | `test_bases_update` |
-| Карантин и процессы | `core/quarantine`, `processes` | `test_quarantine` |
+| Карантин и процессы | `core/quarantine`, `processes`, `respond` | `test_quarantine`, `test_respond` |
 | Автозагрузка | `core/autoruns`, `autorun_fix`, `autorun_admin`, `owners` | `test_autorun_receipts`, `test_owner`, `test_review_fr11_23` |
 | Журналы и инциденты | `core/winevents`, `incidents`, `logging_admin` | `test_logging_admin`, `test_quiet_finding` |
 | ИИ | `core/ai` | `test_script_text`, `test_triage_revoke`, `test_facts`; стенд `tools/ai_bench.py` |
