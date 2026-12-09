@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: "Full scan" button on the home and Scan pages: checks every fixed drive of the computer (network, removable
+  and optical drives are left to "Folder…"). Can be stopped; what was already checked is shown.
 - New: automatic response. When a file exactly matches the base of known malware, the program can move it to
   quarantine and end its process without waiting for a click; the person gets a notification and can restore the
   file. Off until chosen: on first start the window asks once ("Ask me" / "Stop it automatically"), the switch is

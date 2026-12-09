@@ -744,7 +744,7 @@ async function poll() {
 
 function start(bridge) {
   api = bridge;
-  for (const b of document.querySelectorAll("[data-act]")) b.addEventListener("click", () => startScan({ quick: "quick", "scan-folder": "folder", "scan-file": "file" }[b.dataset.act]));
+  for (const b of document.querySelectorAll("[data-act]")) b.addEventListener("click", () => startScan({ quick: "quick", full: "full", "scan-folder": "folder", "scan-file": "file" }[b.dataset.act]));
   $("scan-stop").addEventListener("click", () => api.scan_stop());
   for (const id of ["sw-watch", "sw-watch-home"]) $(id).addEventListener("change", (e) => setWatch(e.target.checked));
   $("sw-auto").addEventListener("change", async (e) => { const r = await api.autostart_set(e.target.checked); e.target.checked = r.autostart; if (r.error) toast(t("sw.autostart_toast"), r.error, "bad"); });

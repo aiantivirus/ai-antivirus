@@ -198,6 +198,20 @@ def iter_files(targets):
                     yield Path(root) / name
 
 
+DRIVE_FIXED = 3
+
+
+def full_targets():
+    """Полная проверка: корни всех постоянных дисков. Сетевые, съёмные и оптические не входят: их человек проверяет
+    сам кнопкой «Папка…» — так полная проверка не уходит на чужой сервер и не зависает на пустом приводе."""
+    import ctypes
+    import string
+    kernel = ctypes.windll.kernel32
+    mask = kernel.GetLogicalDrives()
+    roots = [f"{letter}:\\" for i, letter in enumerate(string.ascii_uppercase) if mask >> i & 1]
+    return [Path(r) for r in roots if kernel.GetDriveTypeW(r) == DRIVE_FIXED]
+
+
 def quick_targets():
     home = Path(os.environ.get("USERPROFILE", ""))
     cand = [home / "Downloads", home / "Desktop", Path(os.environ.get("TEMP", ""))] + autoruns.startup_dirs()

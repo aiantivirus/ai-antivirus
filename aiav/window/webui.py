@@ -356,6 +356,8 @@ class Api:
             return {"started": False}
         if kind == "quick":
             targets = scan.quick_targets()
+        elif kind == "full":
+            targets = scan.full_targets()
         else:
             mode = webview.FileDialog.FOLDER if kind == "folder" else webview.FileDialog.OPEN
             picked = self._window.create_file_dialog(mode)
