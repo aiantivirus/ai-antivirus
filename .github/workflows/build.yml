@@ -84,7 +84,7 @@ jobs:
           foreach ($f in 'dist\AIAntivirus.exe', 'dist\AIAntivirusService\AIAntivirusService.exe') {
             $i = (Get-Item $f).VersionInfo
             "$f : ProductName='$($i.ProductName)' ProductVersion='$($i.ProductVersion)' FileVersion='$($i.FileVersion)'"
-            if ($i.ProductName -ne 'AI Antivirus' -or $i.ProductVersion -ne $env:VERSION) { throw "$f has no proper version resource" }
+            if ("$($i.ProductName)".Trim(" `0") -ne 'AI Antivirus' -or "$($i.ProductVersion)".Trim(" `0") -ne $env:VERSION) { throw "$f has no proper version resource" }
           }
 
       # ---- code signing, part 1: the two program exes (skipped until SignPath is set up, see the header)
@@ -176,7 +176,7 @@ jobs:
           Get-ChildItem installer-out
           $i = (Get-Item "installer-out\AIAntivirusSetup-$env:VERSION_FILE.exe").VersionInfo
           "installer: ProductName='$($i.ProductName)' ProductVersion='$($i.ProductVersion)'"
-          if ($i.ProductName -ne 'AI Antivirus' -or $i.ProductVersion -ne $env:VERSION) { throw "installer has no proper version resource" }
+          if ("$($i.ProductName)".Trim(" `0") -ne 'AI Antivirus' -or "$($i.ProductVersion)".Trim(" `0") -ne $env:VERSION) { throw "installer has no proper version resource" }
 
       # ---- code signing, part 2: the installer (built from the signed programs)
       - name: Upload unsigned installer
