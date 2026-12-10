@@ -2,7 +2,7 @@
 """Загрузка свежих образцов MalwareBazaar для замера обнаружения. ТОЛЬКО для изолированной тестовой машины.
 
   python fetch_samples.py <папка> <файл с ключом abuse.ch> [--types exe,dll,ps1,…] [--per-type N] [--days D] [--max-mb M]
-                          [--since "ГГГГ-ММ-ДД ЧЧ:ММ:СС"] [--exclude <meta.json другого набора>]
+                          [--since "ГГГГ-ММ-ДД ЧЧ:ММ:СС"] [--exclude <meta.json другого набора>] [--refill]
 
 --since и --exclude собирают отложенный набор: только образцы, появившиеся после прошлого набора и не вошедшие в него
 (правила и модель их не видели).
@@ -48,7 +48,7 @@ def main():
     max_mb = float(opt(args, "--max-mb", "25"))
     after = opt(args, "--since", "")
     exclude = opt(args, "--exclude", "")
-    if len(args) != 2:
+    if len([x for x in args if x != "--refill"]) != 2:
         sys.exit(__doc__)
     root, key_file = Path(args[0]), Path(args[1])
     key = key_file.read_text(encoding="utf-8").strip()
@@ -60,6 +60,20 @@ def main():
     have = {m["sha256"] for m in meta}
     if exclude:
         have |= {m["sha256"] for m in json.loads(Path(exclude).read_text(encoding="utf-8-sig"))}
+    if "--refill" in args:
+        # rebuild a set from its meta.json on a fresh machine: download every listed sample that has no archive yet
+        args.remove("--refill")
+        miss = [m for m in meta if not (zips / f"{m['sha256']}.zip").exists()]
+        for m in miss:
+            try:
+                blob = call(key, {"query": "get_file", "sha256_hash": m["sha256"]}, timeout=300)
+            except Exception as e:
+                print(f"{m['sha256'][:12]} не скачан: {type(e).__name__}")
+                continue
+            if blob[:2] == b"PK":
+                (zips / f"{m['sha256']}.zip").write_bytes(blob)
+            time.sleep(0.2)
+        print(f"дозагрузка по meta.json: {sum((zips / (m['sha256'] + '.zip')).exists() for m in meta)} из {len(meta)}")
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
     if after:
         since = max(since, datetime.datetime.strptime(after, "%Y-%m-%d %H:%M:%S") + datetime.timedelta(seconds=1))
