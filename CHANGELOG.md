@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New: script heuristics for .js, .vbs, .hta, .bat/.cmd and .ps1 - combinations of what a script does (starts
+  programs, downloads, hides its window) and how it is hidden (packed or encoded code). Scripts signed through the
+  Windows catalog are not judged by them.
+- New: zip archives are opened in memory and their contents are checked with the same rules, hash base and model;
+  nothing is unpacked to disk. Archives, disk images and Office documents are now matched against the hash base
+  and YARA rules.
 - New: a static machine-learning model scores Windows programs without a valid signature (PE files up to 64 MB).
   A high score makes the file a threat, a middle score makes it suspicious; signed programs and the product's own
   builds are not scored, and the model never triggers automatic quarantine. Trained on the open EMBER2024 feature

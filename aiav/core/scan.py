@@ -7,7 +7,7 @@ import time
 import winreg
 from pathlib import Path
 
-from aiav.core import autoruns, bases, exclusions, journal, lnk, ml, paths, places, rules, signature
+from aiav.core import archive, autoruns, bases, exclusions, journal, lnk, ml, paths, places, rules, scripts, signature
 
 
 # Наборы YARA, которые описывают приёмы (упаковщик, обфускатор, строки утилиты), а не конкретный вредонос:
@@ -149,6 +149,18 @@ def scan_file(path, stop=None):
         text = head.replace(b"\x00", b"").decode("latin-1", "ignore")
         for w, t in rules.text_rules(text):
             add(w, t)
+        found = scripts.script_rules(ext, text, size)
+        # скрипты самой Windows подписаны по каталогу и тоже запускают PowerShell: подпись проверяется, только
+        # когда эвристика сработала, поэтому обычная проверка на неё время не тратит
+        if found and signature.signature_info(path)["signed"] is not True:
+            for w, t in found:
+                add(w, t)
+    elif ext in archive.EXT:
+        found, certain = archive.zip_reasons(path, size)
+        for w, t in found:
+            add(w, t)
+        if certain and "certain" not in res:
+            res["certain"] = certain
     elif head[:2] == b"MZ":
         if sig["signed"] is False and signature.own_build(res["sha256"]):
             res["facts"] = res.get("facts", []) + ["Собственная сборка AI Antivirus (отпечаток из манифеста установки)"]

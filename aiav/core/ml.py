@@ -38,6 +38,20 @@ def status():
     return "" if available() else (_state["error"] or "модель не подключена")
 
 
+def pe_score_bytes(data):
+    """То же для программы в памяти (файл из архива)."""
+    if len(data) > MAX_SIZE:
+        return None
+    module = _load()
+    if module is None:
+        return None
+    try:
+        value = module.score_bytes(data)
+    except Exception:
+        return None
+    return None if value is None else float(value)
+
+
 def pe_score(path, size):
     """Оценка от 0 до 1 или None: файл слишком велик, не разобрался как PE или модель не подключена."""
     if size > MAX_SIZE:

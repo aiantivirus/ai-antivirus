@@ -84,6 +84,22 @@ def yara_reasons(rules, path):
     return out
 
 
+def yara_data_reasons(rules, data):
+    """То же для содержимого в памяти (файл из архива): на диск ничего не пишется."""
+    out = []
+    try:
+        matches = rules.match(data=data, timeout=20, fast=True)
+    except Exception:
+        return out
+    for m in matches[:4]:
+        try:
+            score = int(m.meta.get("score", 60))
+        except (TypeError, ValueError):
+            score = 60
+        out.append((6, "YARA: " + m.rule + scan.YARA_STRONG) if score >= 75 else (3 if score >= 50 else 1, "YARA: " + m.rule))
+    return out
+
+
 def pack_hashes(hex_digests):
     return b"".join(sorted({bytes.fromhex(h) for h in hex_digests}))
 

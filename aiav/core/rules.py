@@ -7,7 +7,9 @@ from aiav.core import bases, paths
 # ---------------------------------------------------------------- проверка файлов
 
 SCAN_EXT = {".exe", ".dll", ".scr", ".msi", ".com", ".pif", ".sys", ".ps1", ".bat", ".cmd",
-            ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk", ".jar"}
+            ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk", ".jar"} | {
+    # вложения и носители: сверяются с хэш-базой и правилами YARA; zip ещё и разбирается (aiav.core.archive)
+    ".zip", ".iso", ".img", ".doc", ".docx", ".docm", ".xls", ".xlsx", ".xlsm", ".rtf", ".one"}
 SCRIPT_EXT = {".ps1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk"}
 DECOY_EXT = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".txt", ".mp4", ".zip", ".rar"}
 RUN_EXT = {".exe", ".scr", ".com", ".pif", ".bat", ".cmd", ".vbs", ".js", ".lnk", ".hta", ".ps1"}
