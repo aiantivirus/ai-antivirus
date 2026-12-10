@@ -54,6 +54,7 @@ aiav/
     places.py          рискованные и системные папки, перенесённые TEMP/Downloads
     signature.py       подпись (WinVerifyTrust, каталог) и свои сборки
     scan.py            сканер: файл, папки, факты для модели
+    ml.py  pe_model.py  pe_model.npz   статическая модель для программ без подписи (EMBER2024, см. NOTICE)
     lnk.py             ярлыки .lnk
     exclusions.py      исключения
     bases.py           YARA и хэши: загрузка, поколения, обновление
@@ -109,7 +110,7 @@ docs/                ARCHITECTURE, BACKLOG, PRODUCT, UPDATES, VISION
 
 | Зона | Файлы | Тесты зоны |
 |---|---|---|
-| Сканер и правила | `core/scan`, `rules`, `lnk`, `places`, `signature`, `exclusions` | `test_scanner`, `test_facts`, `test_signature`, `test_lnk_decoy`, `test_moved_dirs`, `test_own_build`, `test_mei_noise`, `test_review_029` |
+| Сканер и правила | `core/scan`, `rules`, `lnk`, `places`, `signature`, `exclusions`, `ml`, `pe_model` | `test_ml`, `test_scanner`, `test_facts`, `test_signature`, `test_lnk_decoy`, `test_moved_dirs`, `test_own_build`, `test_mei_noise`, `test_review_029` |
 | Базы | `core/bases` | `test_bases_update` |
 | Карантин и процессы | `core/quarantine`, `processes`, `respond` | `test_quarantine`, `test_respond` |
 | Автозагрузка | `core/autoruns`, `autorun_fix`, `autorun_admin`, `owners` | `test_autorun_receipts`, `test_owner`, `test_review_fr11_23` |

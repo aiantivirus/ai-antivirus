@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New: a static machine-learning model scores Windows programs without a valid signature (PE files up to 64 MB).
+  A high score makes the file a threat, a middle score makes it suspicious; signed programs and the product's own
+  builds are not scored, and the model never triggers automatic quarantine. Trained on the open EMBER2024 feature
+  dataset (Apache-2.0, see NOTICE); no malware samples were used or shipped. Adds numpy to the build.
 - New: "Full scan" button on the home and Scan pages: checks every fixed drive of the computer (network, removable
   and optical drives are left to "Folder…"). Can be stopped; what was already checked is shown.
 - New: automatic response. When a file exactly matches the base of known malware, the program can move it to

@@ -84,6 +84,7 @@ $c1 = $LASTEXITCODE
 if ($c1 -ne 0 -or $LASTEXITCODE -ne 0) { exit 1 }
 $failed = $false
 & $py -m PyInstaller --noconfirm --clean --onefile --windowed --name AIAntivirus --icon "$ui\aiav.ico" --add-data "$ui;ui" --exclude-module aiav.compat `
+    --add-data "$PSScriptRoot\aiav\core\pe_model.npz;aiav\core" `
     --version-file "$verUi" `
     --distpath "$dist" --workpath "$BuildDir\work" --specpath "$BuildDir" run_window.py *> "$BuildDir\build-ui.log"
 "ui exit $LASTEXITCODE"
@@ -91,6 +92,7 @@ if ($LASTEXITCODE -ne 0) { $failed = $true }
 & $py -m PyInstaller --noconfirm --clean --onedir --windowed --name AIAntivirusService --icon "$ui\aiav.ico" `
     --hidden-import win32timezone --hidden-import servicemanager --exclude-module aiav.window --exclude-module aiav.checks --exclude-module aiav.compat `
     --exclude-module webview --exclude-module pystray --exclude-module PIL --exclude-module tkinter --exclude-module clr `
+    --add-data "$PSScriptRoot\aiav\core\pe_model.npz;aiav\core" `
     --version-file "$verSvc" `
     --distpath "$dist" --workpath "$BuildDir\work-svc" --specpath "$BuildDir" run_service.py *> "$BuildDir\build-svc.log"
 "svc exit $LASTEXITCODE"

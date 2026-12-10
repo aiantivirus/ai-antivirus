@@ -7,7 +7,7 @@ import time
 import winreg
 from pathlib import Path
 
-from aiav.core import autoruns, bases, exclusions, journal, lnk, paths, places, rules, signature
+from aiav.core import autoruns, bases, exclusions, journal, lnk, ml, paths, places, rules, signature
 
 
 # Наборы YARA, которые описывают приёмы (упаковщик, обфускатор, строки утилиты), а не конкретный вредонос:
@@ -160,6 +160,16 @@ def scan_file(path, stop=None):
                 add(1, "лежит во временной или пользовательской папке")
             if size > 4096 and entropy(head) > 7.3:
                 add(2, "упакован или зашифрован (высокая энтропия)")
+        if sig["signed"] is not True and not signature.own_build(res["sha256"]) and not places.is_ngen(path):
+            # модель смотрит только программы без действительной подписи: подписанные оценивают правила и хэши,
+            # а полная проверка диска не тратит на них время
+            value = ml.pe_score(path, size)
+            if value is not None:
+                res["ml"] = round(value, 4)
+                if value >= ml.THREAT:
+                    add(6, f"статическая модель: строение файла как у вредоносных программ (оценка {value:.2f})")
+                elif value >= ml.SUSPICIOUS:
+                    add(3, f"статическая модель: файл похож на вредоносную программу (оценка {value:.2f})")
     return _finish(res)
 
 

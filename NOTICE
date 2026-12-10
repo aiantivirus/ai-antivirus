@@ -1,0 +1,12 @@
+AI Antivirus
+Copyright (C) AI Antivirus Team. Licensed under GPL-3.0 (see LICENSE).
+
+This product includes a machine-learning model (aiav/core/pe_model.npz) trained on the feature vectors of the
+EMBER2024 dataset, and a re-implementation of its feature extraction (aiav/core/pe_model.py).
+
+  EMBER2024 - https://github.com/FutureComputing4AI/EMBER2024
+  Joyce, Miller, Roth, Zak, Zaresky-Williams, Anderson, Block, Holt, Nicholas, Raff.
+  "EMBER2024 - A Benchmark Dataset for Holistic Evaluation of Malware Classifiers", KDD 2025.
+  Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+No malware samples are included in or distributed with this product.
