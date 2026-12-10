@@ -2,6 +2,10 @@
 """Загрузка свежих образцов MalwareBazaar для замера обнаружения. ТОЛЬКО для изолированной тестовой машины.
 
   python fetch_samples.py <папка> <файл с ключом abuse.ch> [--types exe,dll,ps1,…] [--per-type N] [--days D] [--max-mb M]
+                          [--since "ГГГГ-ММ-ДД ЧЧ:ММ:СС"] [--exclude <meta.json другого набора>]
+
+--since и --exclude собирают отложенный набор: только образцы, появившиеся после прошлого набора и не вошедшие в него
+(правила и модель их не видели).
 
 Образцы остаются в архивах с паролем (как их отдаёт сервер) в <папка>/zips — в таком виде они не запускаются и не
 читаются антивирусами. Распаковка — отдельным шагом (extract_samples.ps1), когда сеть машины уже выключена.
@@ -42,6 +46,8 @@ def main():
     per_type = int(opt(args, "--per-type", "60"))
     days = float(opt(args, "--days", "14"))
     max_mb = float(opt(args, "--max-mb", "25"))
+    after = opt(args, "--since", "")
+    exclude = opt(args, "--exclude", "")
     if len(args) != 2:
         sys.exit(__doc__)
     root, key_file = Path(args[0]), Path(args[1])
@@ -50,9 +56,13 @@ def main():
     zips = root / "zips"
     zips.mkdir(parents=True, exist_ok=True)
     meta_path = root / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else []
+    meta = json.loads(meta_path.read_text(encoding="utf-8-sig")) if meta_path.exists() else []
     have = {m["sha256"] for m in meta}
+    if exclude:
+        have |= {m["sha256"] for m in json.loads(Path(exclude).read_text(encoding="utf-8-sig"))}
     since = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    if after:
+        since = max(since, datetime.datetime.strptime(after, "%Y-%m-%d %H:%M:%S") + datetime.timedelta(seconds=1))
     for ft in types:
         try:
             listing = json.loads(call(key, {"query": "get_file_type", "file_type": ft, "limit": "1000"}))
