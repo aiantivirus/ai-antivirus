@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: unsigned files of installed open-source programs (Git for Windows, MSYS2 tools) were reported as
+  suspicious. In Program Files, for files owned by the system or administrators, a missing signature, high
+  entropy and a moderate model score no longer add up to a finding; YARA rules, hashes and a confident model
+  score still apply.
 - Fixed: unsigned installers that carry an appended archive (such as the 7-Zip setup in Downloads) got the
   "packed or encrypted" weight from the archive itself. Entropy is now measured over the program image only
   (headers and sections), not over data appended after it.

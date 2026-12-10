@@ -183,10 +183,18 @@ def scan_file(path, stop=None):
         if certain and "certain" not in res:
             res["certain"] = certain
     elif head[:2] == b"MZ":
+        installed = False
         if sig["signed"] is False and signature.own_build(res["sha256"]):
             res["facts"] = res.get("facts", []) + ["Собственная сборка AI Antivirus (отпечаток из манифеста установки)"]
         elif sig["signed"] is False and places.is_ngen(path):
             res["facts"] = res.get("facts", []) + ["Предкомпилированная сборка .NET (NGen): Windows создаёт их без подписи"]
+        elif sig["signed"] is False and places.installed_program(path):
+            # многие открытые программы (Git for Windows, MSYS2) не подписывают свои файлы; в Program Files их
+            # кладёт установщик с правами администратора, поэтому слабые признаки здесь находки не дают —
+            # остаются правила YARA, хэши и уверенная оценка модели
+            installed = True
+            res["facts"] = res.get("facts", []) + ["Файл установленной программы (Program Files, владелец — "
+                                                   "администраторы): отсутствие подписи и энтропия не учитываются"]
         elif sig["signed"] is False:
             add(1, "нет цифровой подписи")
             if places.risky_path(path):
@@ -202,7 +210,7 @@ def scan_file(path, stop=None):
                 res["ml"] = round(value, 4)
                 if value >= ml.THREAT:
                     add(6, f"статическая модель: строение файла как у вредоносных программ (оценка {value:.2f})")
-                elif value >= ml.SUSPICIOUS:
+                elif value >= ml.SUSPICIOUS and not installed:
                     add(3, f"статическая модель: файл похож на вредоносную программу (оценка {value:.2f})")
     return _finish(res)
 

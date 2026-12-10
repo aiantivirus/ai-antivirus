@@ -188,6 +188,12 @@ def is_ngen(path):
     return acl.owner(path) in TRUSTED_OWNERS
 
 
+def installed_program(path):
+    """Файл установленной программы: внутри настоящей Program Files и его владелец — система, администраторы или
+    TrustedInstaller (положить туда файл может только установщик с правами администратора)."""
+    return in_program_files(path) and acl.owner(path) in TRUSTED_OWNERS
+
+
 def place_of(path):
     """Короткое описание расположения файла для человека и модели."""
     low = os.path.normpath(str(path)).lower()
