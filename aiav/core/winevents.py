@@ -5,7 +5,7 @@ import time
 import winreg
 
 from aiav.core import logging_admin
-from aiav.core import owners, rules, scan
+from aiav.core import behavior, owners, rules, scan
 
 
 # ---------------------------------------------------------------- журналы Windows
@@ -72,7 +72,7 @@ def score_scriptblocks(events):
         if digest in seen:
             seen[digest]["count"] += 1
             continue
-        hits = rules.text_rules(text)
+        hits = rules.text_rules(text) + behavior.memory_rules(text)
         score = sum(w for w, _ in hits)
         if score < 3:
             continue
@@ -84,19 +84,25 @@ def score_scriptblocks(events):
     return rows
 
 
-def score_process_events(events):
-    """Запуски программ с командной строкой (событие 4688)."""
+def score_process_events(events, tracker=None):
+    """Запуски программ с командной строкой (событие 4688).
+
+    Вместе с правилами командной строки судится цепочка «родитель → потомок» (aiav.core.behavior). tracker — память
+    «скачал → запустил» между вызовами (служба держит одну на всё время работы); без неё память живёт в пределах
+    одного вызова. События идут по времени: wevtutil /rd:true отдаёт их от новых к старым."""
     rows, seen = [], {}
-    for when, d in events:
+    tracker = tracker if tracker is not None else behavior.Tracker()
+    for when, d in sorted(events, key=lambda e: e[0]):
         cmd = d.get("CommandLine", "")
         exe = d.get("NewProcessName", "")
         hits, decoded = rules.process_rules(exe, cmd)
+        hits = hits + behavior.chain_rules(exe, cmd, d.get("ParentProcessName", ""), when, decoded, tracker)
         if "\\appdata\\local\\temp\\" in exe.lower():
             hits.append((2, "запуск из временной папки"))
         score = sum(w for w, _ in hits)
         if score < 3:
             continue
-        digest = hashlib.sha256((exe + cmd).encode("utf-8", "ignore")).hexdigest()
+        digest = hashlib.sha256((exe + cmd + "\0" + d.get("ParentProcessName", "")).encode("utf-8", "ignore")).hexdigest()
         if digest in seen:
             seen[digest]["count"] += 1
             continue

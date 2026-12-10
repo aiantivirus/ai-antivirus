@@ -68,6 +68,7 @@ aiav/
     autorun_admin.py   то же с правами администратора (выполняет --control)
     owners.py          профили и SID → имя
     winevents.py       журналы Windows: 4104, 4688
+    behavior.py        цепочки по 4688/4104: документ или скрипт → интерпретатор, ClickFix, скачал → запустил
     logging_admin.py   включение полной записи событий (выполняет --control)
     incidents.py       инциденты и хронология
     watcher.py         датчик новых файлов (ReadDirectoryChangesW)
@@ -116,7 +117,7 @@ docs/                ARCHITECTURE, BACKLOG, PRODUCT, UPDATES, VISION
 | Базы | `core/bases` | `test_bases_update` |
 | Карантин и процессы | `core/quarantine`, `processes`, `respond` | `test_quarantine`, `test_respond` |
 | Автозагрузка | `core/autoruns`, `autorun_fix`, `autorun_admin`, `owners` | `test_autorun_receipts`, `test_owner`, `test_review_fr11_23` |
-| Журналы и инциденты | `core/winevents`, `incidents`, `logging_admin` | `test_logging_admin`, `test_quiet_finding` |
+| Журналы и инциденты | `core/winevents`, `behavior`, `incidents`, `logging_admin` | `test_logging_admin`, `test_quiet_finding`, `test_behavior` |
 | ИИ | `core/ai` | `test_script_text`, `test_triage_revoke`, `test_facts`; стенд `tools/ai_bench.py` |
 | Хранение | `core/paths`, `journal`, `settings`, `jsonstore`, `acl`, `labmarks` | `test_private_data`, `test_settings_store` |
 | Датчик файлов | `core/watcher` | `test_watcher_health` |

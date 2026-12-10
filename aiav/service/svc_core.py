@@ -16,7 +16,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 from aiav.core import (
-    autoruns, bases, exclusions, journal, owners, paths, processes, rules, scan, settings, watcher, winevents
+    autoruns, bases, behavior, exclusions, journal, owners, paths, processes, rules, scan, settings, watcher, winevents
 )
 from aiav.core import svcclient
 from aiav.version import VERSION
@@ -63,6 +63,7 @@ class Core:
         self.autoruns = None     # прошлое состояние автозагрузки: записи и разделы пользователей
         self.seen = {}           # отпечаток события журнала -> время записи
         self.blocks = {}         # части скриптов PowerShell, ждущие продолжения
+        self.behavior = behavior.Tracker()  # «скачал → запустил»: недавно скачанные файлы из событий 4688
         self.proc_seen = set()
         self.errors = set()
         self.audit_hour, self.audit_count = 0, 0
@@ -217,7 +218,7 @@ class Core:
             exe = d.get("NewProcessName", "")
             if exe:
                 w.check(exe, "exec")  # сам файл запущенной программы — в очередь проверки
-        for row in winevents.score_process_events(events):
+        for row in winevents.score_process_events(events, self.behavior):
             self.report(row, "events")
 
     def on_scripts(self, events):
