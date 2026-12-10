@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: unsigned installers that carry an appended archive (such as the 7-Zip setup in Downloads) got the
+  "packed or encrypted" weight from the archive itself. Entropy is now measured over the program image only
+  (headers and sections), not over data appended after it.
 - Fixed: webpack bundles of installed apps (for example the OneDrive preview pages) were reported as "script
   text hidden in character codes". Bundled string tables are normal there; the rule now skips webpack bundles.
 - Fixed: folder scans followed junctions and symbolic links. The "Application Data" junction in a profile points

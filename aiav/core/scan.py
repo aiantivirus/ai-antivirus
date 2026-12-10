@@ -3,6 +3,7 @@ import hashlib
 import math
 import os
 import re
+import struct
 import time
 import winreg
 from pathlib import Path
@@ -85,6 +86,26 @@ def entropy(buf):
         counts[b] += 1
     n = len(buf)
     return -sum(c / n * math.log2(c / n) for c in counts if c)
+
+
+def pe_image_end(head):
+    """Где кончается образ PE (заголовки и секции) по таблице секций; None — заголовок не разобрать. Дальше лежат
+    приложенные данные: у установщика это архив с программой, и по ним «упакованность» самого файла не судится."""
+    try:
+        lfanew = struct.unpack_from("<I", head, 0x3C)[0]
+        if head[lfanew:lfanew + 4] != b"PE\0\0":
+            return None
+        count, = struct.unpack_from("<H", head, lfanew + 6)
+        opt, = struct.unpack_from("<H", head, lfanew + 20)
+        table = lfanew + 24 + opt
+        end = table + 40 * count
+        for i in range(count):
+            raw_size, raw_ptr = struct.unpack_from("<II", head, table + 40 * i + 16)
+            if raw_size:
+                end = max(end, raw_ptr + raw_size)
+        return end
+    except struct.error:
+        return None
 
 
 def is_finding(r):
@@ -170,7 +191,8 @@ def scan_file(path, stop=None):
             add(1, "нет цифровой подписи")
             if places.risky_path(path):
                 add(1, "лежит во временной или пользовательской папке")
-            if size > 4096 and entropy(head) > 7.3:
+            image = head[:pe_image_end(head) or len(head)]
+            if size > 4096 and len(image) > 4096 and entropy(image) > 7.3:
                 add(2, "упакован или зашифрован (высокая энтропия)")
         if sig["signed"] is not True and not signature.own_build(res["sha256"]) and not places.is_ngen(path):
             # модель смотрит только программы без действительной подписи: подписанные оценивают правила и хэши,
