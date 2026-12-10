@@ -1,4 +1,5 @@
 """Цифровая подпись (WinVerifyTrust, каталог Windows) и узнавание собственных сборок."""
+import base64
 import ctypes
 import hashlib
 import json
@@ -171,6 +172,199 @@ def _catalog_signed(path, signer=None):
         k32.CloseHandle(h_file)
 
 
+# ---------------------------------------------------------------- пакеты MSIX в WindowsApps
+# Файлы приложений из Магазина (GetHelp, Clipchamp) подписаны не каждый сам и не каталогом Windows, а пакетом:
+# AppxSignature.p7x подписывает хэш карты блоков AppxBlockMap.xml («AXBM»), а карта хранит SHA-256 каждого блока
+# по 64 КБ каждого файла. Файл считается подписанным, если подпись пакета действительна и цепочка доверена
+# (без сети и без отзыва, как и WinVerifyTrust выше), хэш карты совпал с подписанным и блоки файла — с картой.
+
+class _VERIFY_PARA(ctypes.Structure):  # CRYPT_VERIFY_MESSAGE_PARA
+    _fields_ = [("cb", wintypes.DWORD), ("encoding", wintypes.DWORD), ("prov", ctypes.c_void_p),
+                ("getcert", ctypes.c_void_p), ("arg", ctypes.c_void_p)]
+
+
+class _CERT_CONTEXT(ctypes.Structure):
+    _fields_ = [("encoding", wintypes.DWORD), ("pb", ctypes.c_void_p), ("cb", wintypes.DWORD),
+                ("info", ctypes.c_void_p), ("store", ctypes.c_void_p)]
+
+
+class _USAGE_MATCH(ctypes.Structure):  # CERT_USAGE_MATCH: выравнивается по указателю внутри CERT_CHAIN_PARA
+    _fields_ = [("type", wintypes.DWORD), ("count", wintypes.DWORD), ("usage", ctypes.c_void_p)]
+
+
+class _CHAIN_PARA(ctypes.Structure):  # CERT_CHAIN_PARA
+    _fields_ = [("cb", wintypes.DWORD), ("match", _USAGE_MATCH)]
+
+
+class _POLICY_PARA(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("flags", wintypes.DWORD), ("extra", ctypes.c_void_p)]
+
+
+class _POLICY_STATUS(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("error", wintypes.DWORD), ("chain", wintypes.LONG),
+                ("element", wintypes.LONG), ("extra", ctypes.c_void_p)]
+
+
+BLOCK = 1 << 16
+_FILE_RX = re.compile(rb'<File Name="([^"]+)"[^>]*?Size="(\d+)"[^>]*?(?:/>|>(.*?)</File>)', re.S)
+_BLOCK_RX = re.compile(rb'<Block Hash="([^"]+)"')
+_pkg_cache = {}
+
+
+def package_root(path):
+    """Папка пакета внутри настоящей WindowsApps (Program Files из HKLM) и путь файла относительно неё, иначе None."""
+    low = os.path.normpath(str(path))
+    for pf in places.windows_dirs()["progs"]:
+        base = pf + "\\windowsapps\\"
+        if low.lower().startswith(base):
+            rest = low[len(base):].split("\\", 1)
+            if len(rest) == 2 and rest[0] and rest[1]:
+                return low[:len(base)] + rest[0], rest[1]
+    return None
+
+
+def _crypt32():
+    c32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    P, D = ctypes.c_void_p, wintypes.DWORD
+    c32.CryptVerifyMessageSignature.argtypes = [ctypes.POINTER(_VERIFY_PARA), D, ctypes.c_char_p, D, P,
+                                                ctypes.POINTER(D), ctypes.POINTER(P)]
+    c32.CryptVerifyMessageSignature.restype = wintypes.BOOL
+    c32.CertGetCertificateChain.argtypes = [P, P, P, P, ctypes.POINTER(_CHAIN_PARA), D, P, ctypes.POINTER(P)]
+    c32.CertGetCertificateChain.restype = wintypes.BOOL
+    c32.CertVerifyCertificateChainPolicy.argtypes = [P, P, ctypes.POINTER(_POLICY_PARA), ctypes.POINTER(_POLICY_STATUS)]
+    c32.CertVerifyCertificateChainPolicy.restype = wintypes.BOOL
+    c32.CertGetEnhancedKeyUsage.argtypes = [P, D, P, ctypes.POINTER(D)]
+    c32.CertGetEnhancedKeyUsage.restype = wintypes.BOOL
+    c32.CertFreeCertificateChain.argtypes = [P]
+    c32.CertFreeCertificateContext.argtypes = [P]
+    c32.CertGetNameStringW.argtypes = [P, D, D, P, wintypes.LPWSTR, D]
+    c32.CertGetNameStringW.restype = D
+    return c32
+
+
+CODE_SIGNING_EKU = {b"1.3.6.1.5.5.7.3.3", b"1.3.6.1.4.1.311.76.3.1"}  # подпись кода; подпись Магазина Windows
+
+
+def _code_signing(c32, cert):
+    """У сертификата подписанта в расширении назначений есть подпись кода или Магазина Windows."""
+    size = wintypes.DWORD(0)
+    if not c32.CertGetEnhancedKeyUsage(cert, 2, None, ctypes.byref(size)) or not size.value:  # только расширение
+        return False
+    buf = (ctypes.c_ubyte * size.value)()
+    if not c32.CertGetEnhancedKeyUsage(cert, 2, buf, ctypes.byref(size)):
+        return False
+    # CERT_ENHKEY_USAGE: DWORD cUsageIdentifier, затем (после выравнивания) LPSTR *rgpszUsageIdentifier
+    count = ctypes.c_uint32.from_buffer(buf, 0).value
+    rg = ctypes.c_void_p.from_buffer(buf, 8).value
+    if not rg:
+        return False
+    oids = ctypes.cast(rg, ctypes.POINTER(ctypes.c_char_p))
+    return any(oids[i] in CODE_SIGNING_EKU for i in range(count))
+
+
+def _verify_p7x(blob):
+    """(подписанное содержимое, имя подписанта) для действительной подписи с доверенной цепочкой подписи кода."""
+    if blob[:4] != b"PKCX":
+        return None
+    msg = blob[4:]
+    c32 = _crypt32()
+    para = _VERIFY_PARA(ctypes.sizeof(_VERIFY_PARA), 0x10001, None, None, None)  # PKCS_7 | X509_ASN
+    size, cert = wintypes.DWORD(0), ctypes.c_void_p()
+    if not c32.CryptVerifyMessageSignature(ctypes.byref(para), 0, msg, len(msg), None, ctypes.byref(size), None):
+        return None
+    out = (ctypes.c_ubyte * max(size.value, 1))()
+    if not c32.CryptVerifyMessageSignature(ctypes.byref(para), 0, msg, len(msg), out, ctypes.byref(size),
+                                           ctypes.byref(cert)) or not cert.value:
+        return None
+    chain = ctypes.c_void_p()
+    try:
+        store = _CERT_CONTEXT.from_address(cert.value).store
+        # срок сертификата не проверяется: подпись старого пакета остаётся действительной, как у WinVerifyTrust с меткой
+        # времени (отзыв не проверяется и здесь, и там — без сети). Назначение «подпись кода» сверяется у самого
+        # сертификата: цепочка Магазина с запрошенным назначением не строится даже для настоящих пакетов
+        if not _code_signing(c32, cert):
+            return None
+        cpara = _CHAIN_PARA(ctypes.sizeof(_CHAIN_PARA), _USAGE_MATCH(0, 0, None))
+        if not c32.CertGetCertificateChain(None, cert, None, store, ctypes.byref(cpara), 0, None, ctypes.byref(chain)):
+            return None
+        status = _POLICY_STATUS(ctypes.sizeof(_POLICY_STATUS), 0, 0, 0, None)
+        ppara = _POLICY_PARA(ctypes.sizeof(_POLICY_PARA), 0x7, None)  # IGNORE_ALL_NOT_TIME_VALID_FLAGS
+        if not c32.CertVerifyCertificateChainPolicy(ctypes.c_void_p(1), chain, ctypes.byref(ppara),  # BASE
+                                                    ctypes.byref(status)) or status.error:
+            return None
+        buf = ctypes.create_unicode_buffer(256)
+        c32.CertGetNameStringW(cert, 4, 0, None, buf, 256)  # CERT_NAME_SIMPLE_DISPLAY_TYPE
+        return bytes(out[:size.value]), buf.value
+    finally:
+        if chain.value:
+            c32.CertFreeCertificateChain(chain)
+        c32.CertFreeCertificateContext(cert)
+
+
+def blockmap_files(xml):
+    """{имя файла в нижнем регистре: (размер, [SHA-256 блоков])} из AppxBlockMap.xml."""
+    out = {}
+    for name, size, body in _FILE_RX.findall(xml):
+        hashes = [base64.b64decode(h) for h in _BLOCK_RX.findall(body or b"")]
+        out[name.decode("utf-8", "replace").replace("/", "\\").lower()] = (int(size), hashes)
+    return out
+
+
+def _package(root):
+    """Проверенная карта блоков пакета и подписант, или None. Кэш — по времени и размеру двух файлов подписи."""
+    bm_path, sig_path = os.path.join(root, "AppxBlockMap.xml"), os.path.join(root, "AppxSignature.p7x")
+    try:
+        key = tuple((st.st_mtime_ns, st.st_size) for st in (os.stat(bm_path), os.stat(sig_path)))
+    except OSError:
+        return None
+    hit = _pkg_cache.get(root.lower())
+    if hit and hit[0] == key:
+        return hit[1]
+    value = None
+    try:
+        with open(bm_path, "rb") as f:
+            xml = f.read()
+        with open(sig_path, "rb") as f:
+            blob = f.read(1 << 20)
+        signed = _verify_p7x(blob)
+        if signed:
+            content, who = signed
+            i = content.find(b"AXBM")
+            if i >= 0 and content[i + 4:i + 36] == hashlib.sha256(xml).digest():
+                value = (blockmap_files(xml), who)
+    except (OSError, ValueError):
+        value = None
+    if len(_pkg_cache) > 16:
+        _pkg_cache.clear()
+    _pkg_cache[root.lower()] = (key, value)
+    return value
+
+
+def file_matches_blocks(path, size, hashes):
+    """Файл совпадает с картой: тот же размер и SHA-256 каждого блока по 64 КБ."""
+    try:
+        if os.path.getsize(path) != size or len(hashes) != (size + BLOCK - 1) // BLOCK:
+            return False
+        with open(path, "rb") as f:
+            return all(hashlib.sha256(f.read(BLOCK)).digest() == h for h in hashes)
+    except OSError:
+        return False
+
+
+def package_signed(path):
+    """Имя подписанта пакета, если файл — неизменённая часть подписанного пакета в WindowsApps, иначе None."""
+    where = package_root(path)
+    if not where:
+        return None
+    pkg = _package(where[0])
+    if not pkg:
+        return None
+    entry = pkg[0].get(where[1].lower())
+    if entry and file_matches_blocks(path, *entry):
+        return pkg[1]
+    return None
+
+
 def signature_info(path):
     """Подпись файла без обращения в сеть: {"signed": True | False | None, "kind": "file" | "catalog" | "",
     "signer": имя подписанта}. None — проверить не удалось (файла нет, не открылся)."""
@@ -185,6 +379,9 @@ def signature_info(path):
     try:
         if _catalog_signed(path, signer):
             return dict(out, signed=True, kind="catalog", signer=(signer or [""])[0])
+        who = package_signed(path)
+        if who is not None:
+            return dict(out, signed=True, kind="package", signer=who)
         return dict(out, signed=False)
     except Exception:
         return out

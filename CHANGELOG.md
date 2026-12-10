@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: files of Microsoft Store apps in WindowsApps were reported as unsigned. They are signed by their package:
+  the scanner now checks the package signature and the block hashes of the file, offline.
 - New: script heuristics for .js, .vbs, .hta, .bat/.cmd and .ps1 - combinations of what a script does (starts
   programs, downloads, hides its window) and how it is hidden (packed or encoded code). Scripts signed through the
   Windows catalog are not judged by them.

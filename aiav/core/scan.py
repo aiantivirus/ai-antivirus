@@ -29,7 +29,7 @@ def file_facts(path, sig=None, size=None):
     if sig is None:
         sig = signature.signature_info(path)
     if sig["signed"]:
-        how = "встроенная" if sig["kind"] == "file" else "по каталогу Windows"
+        how = {"file": "встроенная", "package": "подписью пакета приложения"}.get(sig["kind"], "по каталогу Windows")
         who = f", подписант «{_clean_fact(sig['signer'])}»" if sig["signer"] else ""
         facts = [f"Цифровая подпись: действительная, {how}{who}"]
     elif sig["signed"] is False:
