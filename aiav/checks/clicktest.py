@@ -14,7 +14,7 @@ import time
 import winreg
 from pathlib import Path
 
-from aiav.core import ai, autorun_fix, exclusions, paths, quarantine, settings
+from aiav.core import ai, autorun_fix, exclusions, paths, quarantine, respond, settings
 from aiav.window import startup
 from aiav.core import svcclient
 from aiav.version import VERSION
@@ -140,6 +140,13 @@ def run(window, api, finish):
         started = wait("!document.getElementById('scan-stop').hidden", 10)
         click("document.getElementById('scan-stop')")
         check("«Быстрая проверка» запускается, «Остановить» прерывает", started and wait("__t.text('scan-status').includes('остановлена')", 60),
+              text("scan-status")[:120])
+        click("document.querySelector('#page-scan [data-act=full]')")
+        started = wait("!document.getElementById('scan-stop').hidden", 10)
+        click("document.getElementById('scan-stop')")
+        check("«Полная проверка» запускается по дискам компьютера, «Остановить» прерывает",
+              started and wait("document.getElementById('scan-stop').hidden "
+                               "&& __t.text('scan-status').includes('остановлена')", 60),
               text("scan-status")[:120])
         click("document.querySelector('#page-scan [data-act=quick]')")
         wait("!document.getElementById('scan-stop').hidden", 10)  # прежнее «Готово» сменилось ходом новой проверки
@@ -276,6 +283,14 @@ def run(window, api, finish):
         check("«Скрыть» убирает инцидент, «Показать закрытые» возвращает его в список",
               hid and again and "скрыта вами" in again)
         page("watch")
+        respond_was = respond.mode()
+        click("document.getElementById('sw-respond')")
+        on = wait("document.getElementById('sw-respond').checked && __t.text('respond-note').includes('сам переносит')", 10)
+        mode_on = respond.mode()
+        click("document.getElementById('sw-respond')")
+        off = wait("!document.getElementById('sw-respond').checked && __t.text('respond-note').includes('спрашивает')", 10)
+        check("выключатель «действовать самой при точном совпадении» меняет режим и возвращает его",
+              on and mode_on == "auto" and off and respond.mode() == "ask", f"{respond_was!r} → {mode_on!r} → {respond.mode()!r}")
         click("document.getElementById('sw-auto')")
         time.sleep(1.5)
         flipped = startup.autostart_get() != autostart_was
