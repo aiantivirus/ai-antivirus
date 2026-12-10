@@ -205,7 +205,18 @@ def _level(score):
     return "threat" if score >= 6 else "suspicious" if score >= 3 else "clean"
 
 
+def _link_dir(path):
+    """Junction или символическая ссылка на папку: по ним обход не идёт. «Application Data» в профиле — junction
+    на сам AppData\\Local, и обход по нему ходил по кругу, находя те же файлы по семь раз."""
+    try:
+        return os.path.islink(path) or os.path.isjunction(path)
+    except OSError:
+        return True
+
+
 def iter_files(targets):
+    """Файлы в целях проверки. Внутри папок ссылки на другие папки не раскрываются: их содержимое проверяется по
+    настоящему пути (другие диски полная проверка берёт сама), а петли не бывает."""
     skip = str(paths.DATA).lower()
     for t in targets:
         t = Path(t)
@@ -216,6 +227,7 @@ def iter_files(targets):
                 if root.lower().startswith(skip):
                     dirs[:] = []
                     continue
+                dirs[:] = [d for d in dirs if not _link_dir(os.path.join(root, d))]
                 for name in files:
                     yield Path(root) / name
 

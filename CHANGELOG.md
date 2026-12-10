@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: folder scans followed junctions and symbolic links. The "Application Data" junction in a profile points
+  to its own parent, so a full scan walked in circles and reported the same file up to eight times; links inside
+  scanned folders are no longer followed (their targets are scanned by their real path).
 - Fixed: files of Microsoft Store apps in WindowsApps were reported as unsigned. They are signed by their package:
   the scanner now checks the package signature and the block hashes of the file, offline.
 - New: script heuristics for .js, .vbs, .hta, .bat/.cmd and .ps1 - combinations of what a script does (starts
