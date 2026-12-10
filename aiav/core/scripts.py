@@ -20,6 +20,8 @@ _T = {name: re.compile(rx) for name, rx in {
     "eval": r"\beval\s*\(", "execute": r"\bexecute(global)?\b", "fromcharcode": r"fromcharcode",
     "defender": r"mppreference|windows defender|disableantispyware",
     "web": r"\brequire\s*\(|\bimport\s|module\.exports|\bexport\s|\bdocument\.|\bwindow\.|addeventlistener",
+    # собранный бандл (webpack): таблицы строк в кодах символов там обычное дело
+    "bundle": r"webpackchunk|__webpack_require__|__webpack_modules__",
 }.items()}
 _CHR = re.compile(r"\bchrw?\s*\(")
 _LONGSTR = re.compile(r"[a-z0-9+/=]{200,}")
@@ -64,7 +66,7 @@ def script_rules(ext, text, size=None):
             out.append((6, "скрипт Windows Script Host качает из сети или прячет свой код"))
         if not web and "eval" in has and packed:
             out.append((4, "скрипт выполняет код, собранный из зашифрованных строк"))
-        if not web and hexesc >= 300:
+        if not web and "bundle" not in has and hexesc >= 300:
             out.append((3, "текст скрипта спрятан в кодах символов"))
         if hexesc >= 40 and digit > 0.25 and max_line > 20000 and size < 200000:
             out.append((6, "упакованный загрузчик: одна длинная строка из кодов"))

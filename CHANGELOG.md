@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: webpack bundles of installed apps (for example the OneDrive preview pages) were reported as "script
+  text hidden in character codes". Bundled string tables are normal there; the rule now skips webpack bundles.
 - Fixed: folder scans followed junctions and symbolic links. The "Application Data" junction in a profile points
   to its own parent, so a full scan walked in circles and reported the same file up to eight times; links inside
   scanned folders are no longer followed (their targets are scanned by their real path).
